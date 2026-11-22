@@ -25,6 +25,8 @@ import {
   type CbtReportDenial,
 } from "@/server/cbt/cbt-report-service";
 
+import { fetchInstituteLogo, getInstituteLogoUrlBySlug } from "@/server/cbt/institute-logo";
+
 import {
   cbtEnabled,
   clientIpOf,
@@ -89,6 +91,11 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   if (!cbtEnabled()) return notFoundWhenDisabled();
+  // ?logo=<slug>: the room's institute logo, served from our origin (the
+  // public R2 bucket has no CORS, so the report card's CORS image failed).
+  // The logo is public already (join page, thank-you screen); no cookie needed.
+  const logoSlug = request.nextUrl.searchParams.get("logo");
+  if (logoSlug !== null) return serveInstituteLogo(logoSlug);
   try {
     const claims = await verifyReportToken(request.cookies.get(CBT_REPORT_COOKIE)?.value);
     if (!claims) return studentJson({ detail: "Enter your CBT ID to view your report." }, { status: 401 });
@@ -110,4 +117,17 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return handleStudentError(error);
   }
+}
+
+async function serveInstituteLogo(slug: string): Promise<Response> {
+  const url = await getInstituteLogoUrlBySlug(slug.slice(0, 64)).catch(() => null);
+  const logo = url ? await fetchInstituteLogo(url) : null;
+  if (!logo) return new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=60" } });
+  return new Response(logo.body, {
+    headers: {
+      "Content-Type": logo.contentType,
+      "Cache-Control": "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

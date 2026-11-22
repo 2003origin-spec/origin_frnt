@@ -6,6 +6,9 @@ import { type CbtStudentPhase, nextPhase, phaseFromState } from "@/lib/cbt/stude
 import { loadLocalIdentity, saveLocalIdentity } from "@/lib/cbt/local-attempt";
 import { subscribeAppResume } from "@/native/app-resume";
 
+
+/** How often the lobby re-checks whether the test has started (ms). */
+export const LOBBY_POLL_MS = 5_000;
 export type { CbtStudentPhase };
 
 type CbtRoomView = {
@@ -200,6 +203,15 @@ export function CbtRoomProvider({
   // stream (plan ledger #39).
   const [streamEpoch, setStreamEpoch] = useState(0);
   useEffect(() => subscribeAppResume(() => setStreamEpoch((epoch) => epoch + 1)), []);
+
+  // Lobby safety net: re-read the authoritative state every few seconds while
+  // waiting, so a missed test_started (stream reconnecting, Redis hiccup,
+  // proxy buffering) can never leave a student stuck until a manual refresh.
+  useEffect(() => {
+    if (phase !== "lobby") return;
+    const poll = window.setInterval(() => void refresh(), LOBBY_POLL_MS);
+    return () => window.clearInterval(poll);
+  }, [phase, refresh]);
 
   // Realtime + heartbeat, active only once joined.
   useEffect(() => {

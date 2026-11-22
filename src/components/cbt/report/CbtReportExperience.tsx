@@ -113,12 +113,17 @@ export function CbtReportExperience({
       <div className="w-full max-w-sm space-y-5 rounded-2xl border bg-card p-6 text-center shadow-sm">
         <div className="flex items-center justify-center gap-3">
           {instituteLogo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={instituteLogo}
-              alt={instituteName ?? "Institute"}
-              className="h-11 w-11 rounded-xl object-contain"
-            />
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={instituteLogo}
+                alt={instituteName ?? "Institute"}
+                className="h-11 w-11 rounded-xl object-contain"
+              />
+              <span className="text-lg font-black text-muted-foreground" aria-hidden="true">
+                ×
+              </span>
+            </>
           ) : null}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/Origin-New-Logo.jpeg" alt="Origin" className="h-11 w-11 rounded-xl object-contain" />

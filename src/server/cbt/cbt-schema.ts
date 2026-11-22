@@ -175,6 +175,11 @@ export async function ensureCbtSchema(): Promise<void> {
           -- published room can resolve a shareable report link.
           ALTER TABLE cbt.rooms ADD COLUMN IF NOT EXISTS report_share_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
+          -- Kept join code (20261122): the code, encrypted, so the console can
+          -- show the SAME code again until code_kept_until instead of rotating.
+          ALTER TABLE cbt.rooms ADD COLUMN IF NOT EXISTS code_kept TEXT;
+          ALTER TABLE cbt.rooms ADD COLUMN IF NOT EXISTS code_kept_until TIMESTAMPTZ;
+
           CREATE TABLE IF NOT EXISTS cbt.room_participants (
             id                 TEXT PRIMARY KEY,
             room_id            TEXT NOT NULL REFERENCES cbt.rooms(id) ON DELETE CASCADE,
