@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { WEEKDAY_SHORT, dayKeyToDMY, dmyToDayKey, formatClock12, formatISTDateTimeDMY, formatISTDayDMY, isDayKey } from "../../src/lib/format-time";
+import { WEEKDAY_SHORT, dayKeyToDMY, dmyToDayKey, formatClock12, formatISTDateTimeDMY, formatISTDayDMY, formatISTSheetDMY, isDayKey } from "../../src/lib/format-time";
 
 test("dates read dd/mm/yyyy and times are IST whatever the machine's zone", () => {
   // 20:00 UTC is 01:30 the next day in IST.
@@ -29,4 +29,15 @@ test("real day keys, weekday names and 12-hour clock times", () => {
   assert.equal(formatClock12("18:00"), "6:00 pm");
   assert.equal(formatClock12("00:05"), "12:05 am");
   assert.equal(formatClock12("12:30"), "12:30 pm");
+});
+
+test("spreadsheet cells: IST, 24-hour, dd/mm/yyyy, blank when missing", () => {
+  // The CBT export showed 06:00 / 09:01 (UTC) for an 11:30 IST start.
+  assert.equal(formatISTSheetDMY("2026-11-22T06:00:00Z"), "22/11/2026 11:30");
+  assert.equal(formatISTSheetDMY(new Date("2026-11-22T09:01:00Z")), "22/11/2026 14:31");
+  assert.equal(formatISTSheetDMY("2026-11-22T20:15:00Z"), "23/11/2026 01:45");
+  assert.equal(formatISTSheetDMY("2026-11-22T18:30:00Z"), "23/11/2026 00:00");
+  assert.equal(formatISTSheetDMY(null), "");
+  assert.equal(formatISTSheetDMY(undefined), "");
+  assert.equal(formatISTSheetDMY("not a date"), "");
 });
