@@ -28,6 +28,7 @@ import { normalizeStudentCode } from "@/lib/cbt/student-code";
 import type { CbtQuestionType } from "@/lib/cbt/question-model";
 
 import { ensureCbtSchema } from "./cbt-schema";
+import { instituteLogoProxyPath } from "./institute-logo";
 import { loadSectionScores } from "./cbt-sections-service";
 import { finalizeExpiredRoom } from "./cbt-attempts-service";
 
@@ -228,7 +229,8 @@ async function loadPublishedRoom(slug: string): Promise<RoomGate | null> {
     testTitle: String(row.test_title ?? row.name ?? "Test"),
     endedAt: row.ended_at ? new Date(row.ended_at as string).toISOString() : null,
     instituteName: row.institute_name ? String(row.institute_name) : null,
-    instituteLogo: row.institute_logo ? String(row.institute_logo) : null,
+    // Same-origin copy: the public R2 bucket has no CORS (see institute-logo.ts).
+    instituteLogo: row.institute_logo ? instituteLogoProxyPath(slug) : null,
   };
 }
 
@@ -315,7 +317,7 @@ export async function getCbtReportCard(target: CbtReportTarget): Promise<CbtRepo
   await ensureCbtSchema();
 
   const roomRes = await pool().query(
-    `SELECT r.id, r.name, r.ended_at, r.created_at,
+    `SELECT r.id, r.name, r.ended_at, r.created_at, r.public_slug,
             t.title AS test_title,
             tea.display_name AS institute_name, tea.logo AS institute_logo,
             (SELECT COUNT(*) FROM cbt.room_participants p
@@ -424,7 +426,8 @@ export async function getCbtReportCard(target: CbtReportTarget): Promise<CbtRepo
   return {
     institute: {
       name: room.institute_name ? String(room.institute_name) : null,
-      logo: room.institute_logo ? String(room.institute_logo) : null,
+      // Same-origin copy, so the report header and its PDF both show it.
+      logo: room.institute_logo && room.public_slug ? instituteLogoProxyPath(String(room.public_slug)) : null,
     },
     test: {
       title: String(room.test_title ?? room.name ?? "Test"),

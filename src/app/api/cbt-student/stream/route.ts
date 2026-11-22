@@ -37,6 +37,23 @@ export async function GET(request: NextRequest) {
       let cursor = initialCursor;
       let lastCheck = Date.now();
       controller.enqueue(encoder.encode(": connected\n\n"));
+      // Catch-up: a connection lasts at most maxDuration, and a fresh one
+      // without Last-Event-ID only sees events published from now on. A Start
+      // pressed between two connections was lost and the student sat in the
+      // lobby until a manual refresh (22/11/2026). Replay the room's current
+      // phase first; the client's nextPhase() makes repeats harmless.
+      if (resolved.room.status === "in_test") {
+        controller.enqueue(
+          encodeSse(cursor, "test_started", {
+            type: "test_started",
+            started_at: resolved.room.startedAt,
+            duration_seconds: resolved.room.durationSeconds,
+            replay: true,
+          }),
+        );
+      } else if (resolved.room.status === "finished") {
+        controller.enqueue(encodeSse(cursor, "test_ended", { type: "test_ended", replay: true }));
+      }
       try {
         while (!signal.aborted) {
           const events = await readCbtRoomEvents(roomId, cursor, { count: 50, blockMs: 20_000, signal });

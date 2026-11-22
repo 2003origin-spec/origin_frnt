@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mutateJson } from "@/lib/csrf";
+import { CODE_KEEP_OPTIONS, DEFAULT_CODE_KEEP_MINUTES, keepLabel } from "@/lib/cbt/code-keep";
+import { formatISTTime } from "@/lib/format-time";
 import type { CbtParticipantSummary } from "@/lib/cbt/events";
 import type { CbtRoom } from "@/lib/cbt/room-model";
 
@@ -35,6 +37,11 @@ export function CbtRoomConsole({
   const { participants, connected, lifecycle } = useCbtRoomStream(room.id, initialParticipants);
   const [pending, startTransition] = useTransition();
   const [code, setCode] = useState<string | null>(null);
+  // "Keep this code": while kept, the same code shows every time this page
+  // opens (switching between rooms no longer forces a new code).
+  const [keepCode, setKeepCode] = useState(false);
+  const [keepMinutes, setKeepMinutes] = useState<number>(DEFAULT_CODE_KEEP_MINUTES);
+  const [keptUntil, setKeptUntil] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [readyTests, setReadyTests] = useState<{ id: string; title: string }[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<string>(room.testId ?? "");
@@ -109,13 +116,57 @@ export function CbtRoomConsole({
     }
   }, [lifecycle, router]);
 
+  // A kept code comes back on every visit.
+  useEffect(() => {
+    if (room.status === "closed") return;
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(`/api/cbt/rooms/${room.id}/code`, { credentials: "include" });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => ({}))) as { code?: string | null; keptUntil?: string | null };
+      if (cancelled || !data.code) return;
+      setCode(data.code);
+      setKeepCode(true);
+      setKeptUntil(data.keptUntil ?? null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [room.id, room.status]);
+
+  // Tick / untick "Keep this code", or change how long, for the code on screen.
+  function changeKeep(nextKeep: boolean, minutes = keepMinutes) {
+    setKeepCode(nextKeep);
+    setKeepMinutes(minutes);
+    if (!code) return; // applied when the next code is revealed
+    setError(null);
+    startTransition(async () => {
+      const res = await mutateJson(`/api/cbt/rooms/${room.id}/code`, {
+        method: "PATCH",
+        body: JSON.stringify({ code, keepMinutes: nextKeep ? minutes : null }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { keptUntil?: string | null; detail?: string };
+      if (!res.ok) {
+        setError(data.detail ?? "Could not keep the code.");
+        setKeepCode(!nextKeep);
+        return;
+      }
+      setKeptUntil(data.keptUntil ?? null);
+    });
+  }
+
   function regenerate() {
+    // Rotating a kept code cuts off students still typing the old one.
+    if (code && keepCode && !confirm("Make a new code? The kept code stops working for students who haven't joined yet.")) {
+      return;
+    }
     setError(null);
     startTransition(async () => {
       const res = await mutateJson(`/api/cbt/rooms/${room.id}/code`, {
         method: "POST",
+        body: JSON.stringify({ keepMinutes: keepCode ? keepMinutes : null }),
       });
-      const data = (await res.json().catch(() => ({}))) as { code?: string; detail?: string };
+      const data = (await res.json().catch(() => ({}))) as { code?: string; keptUntil?: string | null; detail?: string };
       if (!res.ok || !data.code) {
         setError(data.detail ?? "Could not regenerate the code.");
         // A 403 here is almost always the participation limit; re-read the meter
@@ -124,6 +175,7 @@ export function CbtRoomConsole({
         return;
       }
       setCode(data.code);
+      setKeptUntil(data.keptUntil ?? null);
     });
   }
 
@@ -222,6 +274,32 @@ export function CbtRoomConsole({
               <Button variant="outline" size="sm" className="neu-raised border-0 shadow-none transition-transform hover:-translate-y-0.5" onClick={regenerate} disabled={pending}>
                 {code ? "New code" : "Reveal"}
               </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={keepCode}
+                  disabled={pending}
+                  onChange={(e) => changeKeep(e.target.checked)}
+                />
+                Keep this code for
+              </label>
+              <select
+                aria-label="How long to keep the code"
+                className="neu-inset rounded-lg bg-transparent px-2 py-1 text-xs outline-none"
+                value={keepMinutes}
+                disabled={pending}
+                onChange={(e) => changeKeep(keepCode, Number(e.target.value))}
+              >
+                {CODE_KEEP_OPTIONS.map((m) => (
+                  <option key={m} value={m}>
+                    {keepLabel(m)}
+                  </option>
+                ))}
+              </select>
+              {keepCode && keptUntil ? <span>· same code until {formatISTTime(keptUntil)} IST</span> : null}
             </div>
           </div>
           {error ? <p className="text-xs text-destructive sm:col-span-2">{error}</p> : null}

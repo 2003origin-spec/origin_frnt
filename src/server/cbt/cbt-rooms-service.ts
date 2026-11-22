@@ -31,6 +31,8 @@ import {
   recordParticipation,
 } from "./cbt-quota-service";
 import { cbtId } from "./ids";
+import { decryptRoomCode, encryptRoomCode } from "./room-code-pin";
+import { clampKeepMinutes } from "@/lib/cbt/code-keep";
 
 export type { CbtParticipant, CbtRejoinPolicy, CbtRoom, CbtRoomStatus, CbtRoomWithParticipants };
 export type { CbtReclaimCandidate };
@@ -300,15 +302,93 @@ export async function listParticipants(roomId: string, roomStatus: CbtRoomStatus
  * That makes it the enforcement point for "the code is blocked" (E2): a teacher
  * whose quota is spent cannot reveal or rotate a code at all.
  */
-export async function regenerateRoomCode(teacherId: string, roomId: string): Promise<{ code: string } | null> {
+export type CbtRoomCodeView = { code: string; keptUntil: string | null };
+
+export async function regenerateRoomCode(
+  teacherId: string,
+  roomId: string,
+  keepMinutes: number | null = null,
+): Promise<CbtRoomCodeView | null> {
   await ensureCbtSchema();
   await assertQuotaNotExhausted(teacherId);
   const code = generateRoomCode();
+  const minutes = clampKeepMinutes(keepMinutes);
   const res = await pool().query(
-    `UPDATE cbt.rooms SET code_hash = $3, updated_at = NOW() WHERE teacher_id = $1 AND id = $2 RETURNING id`,
-    [teacherId, roomId, hashRoomCode(code)],
+    `UPDATE cbt.rooms
+        SET code_hash = $3,
+            code_kept = $4,
+            code_kept_until = CASE WHEN $4::text IS NULL THEN NULL ELSE NOW() + make_interval(mins => $5::int) END,
+            updated_at = NOW()
+      WHERE teacher_id = $1 AND id = $2
+      RETURNING code_kept_until`,
+    [teacherId, roomId, hashRoomCode(code), minutes ? encryptRoomCode(code) : null, minutes ?? 0],
   );
-  return res.rows[0] ? { code } : null;
+  if (!res.rows[0]) return null;
+  return { code, keptUntil: isoOrNull(res.rows[0].code_kept_until) };
+}
+
+function isoOrNull(value: unknown): string | null {
+  return value ? new Date(value as string).toISOString() : null;
+}
+
+/**
+ * The room's KEPT code, while it is kept — the console shows it again after a
+ * reload or a switch to another room instead of forcing a rotation. Null when
+ * nothing is kept, the keep has run out, or the participation limit is full
+ * (a blocked teacher may not see a code at all, same as regenerate).
+ */
+export async function getKeptRoomCode(teacherId: string, roomId: string): Promise<CbtRoomCodeView | null> {
+  await ensureCbtSchema();
+  const res = await pool().query(
+    `SELECT code_hash, code_kept, code_kept_until FROM cbt.rooms
+      WHERE teacher_id = $1 AND id = $2 AND status <> 'closed'
+        AND code_kept IS NOT NULL AND code_kept_until > NOW()`,
+    [teacherId, roomId],
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  const code = decryptRoomCode(row.code_kept as string);
+  // Only a code that still opens the room is shown.
+  if (!code || hashRoomCode(code) !== row.code_hash) return null;
+  try {
+    await assertQuotaNotExhausted(teacherId);
+  } catch {
+    return null;
+  }
+  return { code, keptUntil: isoOrNull(row.code_kept_until) };
+}
+
+/**
+ * Keep (or stop keeping) the code the teacher is looking at, without rotating
+ * it. The plaintext must still match the room's code_hash, so this can never
+ * set a code — only remember the current one.
+ */
+export async function keepRoomCode(
+  teacherId: string,
+  roomId: string,
+  code: string,
+  keepMinutes: number | null,
+): Promise<{ keptUntil: string | null } | null> {
+  await ensureCbtSchema();
+  const minutes = clampKeepMinutes(keepMinutes);
+  if (!minutes) {
+    const res = await pool().query(
+      `UPDATE cbt.rooms SET code_kept = NULL, code_kept_until = NULL, updated_at = NOW()
+        WHERE teacher_id = $1 AND id = $2 RETURNING id`,
+      [teacherId, roomId],
+    );
+    return res.rows[0] ? { keptUntil: null } : null;
+  }
+  const normalized = normalizeRoomCode(String(code ?? ""));
+  const res = await pool().query(
+    `UPDATE cbt.rooms
+        SET code_kept = $4, code_kept_until = NOW() + make_interval(mins => $5::int), updated_at = NOW()
+      WHERE teacher_id = $1 AND id = $2 AND status <> 'closed' AND code_hash = $3
+      RETURNING code_kept_until`,
+    [teacherId, roomId, hashRoomCode(normalized), encryptRoomCode(normalized), minutes],
+  );
+  if (!res.rows[0]) throw cbtError(409, "That code is no longer this room's code. Reveal a new one first.");
+  return { keptUntil: isoOrNull(res.rows[0].code_kept_until) };
 }
 
 /** Assigns a ready test to a lobby room (teacher's own test only). */
@@ -390,7 +470,7 @@ export async function closeRoom(teacherId: string, roomId: string): Promise<bool
   }
 
   const res = await pool().query(
-    `UPDATE cbt.rooms SET status = 'closed', ended_at = NOW(), updated_at = NOW()
+    `UPDATE cbt.rooms SET status = 'closed', ended_at = NOW(), code_kept = NULL, code_kept_until = NULL, updated_at = NOW()
        WHERE teacher_id = $1 AND id = $2 AND status != 'closed' RETURNING id`,
     [teacherId, roomId],
   );

@@ -1,30 +1,35 @@
 'use client';
 
 /**
- * First-run Study Mode picker.
+ * First-run "Which exam are you preparing for?" (22/11/2026; rules in
+ * src/lib/exam-choice.ts, mirrored by the app's Home card).
  *
- * Existing students default to PCMB (everything visible = pre-feature
- * behaviour), so nobody silently loses a subject when this ships. Adoption runs
- * through this card instead: it pre-selects the mode inferred from the student's
- * onboarding answers, and dismissing it leaves them on PCMB permanently.
- *
- * Shown at most once — `study_mode_prompted_at` is stamped on either choosing or
- * dismissing — and only to students with a genuine choice (≥2 fully-owned modes).
- *
- * See V1/allmd/STUDY_MODE_JEE_NEET_PCMB_PLAN_2026-08-01.md §3.4.
+ * Asked once of every student who never chose a study mode: Foundation
+ * (Class 9–10), JEE, NEET or PCMB, pre-selecting what onboarding suggests.
+ * The answer is saved as the profile course, and as the study mode when the
+ * student owns that mode's subjects; otherwise `study_mode_prompted_at` is
+ * stamped so it is not asked again (no-mode students keep every subject here,
+ * the server's PCMB default). The original picker asked only students owning
+ * 2+ complete paid bundles, so most were never asked.
  */
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, X } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { useAuth } from '@/context/AuthContext';
 import {
-  STUDY_MODE_BLURB,
-  STUDY_MODE_LABELS,
-  inferStudyModeFromProfile,
-  type StudyMode,
-} from '@/lib/study-mode';
+  EXAM_CHOICE_BLURB,
+  EXAM_CHOICE_LABELS,
+  examChoiceProfilePatch,
+  examChoicesFor,
+  modeForChoice,
+  needsExamChoice,
+  suggestedExamChoice,
+  type ExamChoice,
+} from '@/lib/exam-choice';
+import { updateProfileAction } from '@/server/actions/profile-actions';
 import { cn } from '@/lib/utils';
 
 export default function StudyModeFirstRunPrompt() {
@@ -32,37 +37,49 @@ export default function StudyModeFirstRunPrompt() {
     user,
     studyModeExplicit,
     studyModePrompted,
-    studyModeAvailable,
     availableStudyModes,
     studyModePending,
     setStudyMode,
     dismissStudyModePrompt,
+    refreshUser,
   } = useAuth();
 
-  const [dismissing, setDismissing] = useState(false);
+  const [choice, setChoice] = useState<ExamChoice | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
 
-  const suggested = inferStudyModeFromProfile(user?.selectedCourse, user?.subjects);
-  const [choice, setChoice] = useState<StudyMode | null>(null);
+  const studentClass = user?.class ?? null;
 
-  if (!user || user.role !== 'student') return null;
-  // Nothing to ask when they have already chosen, already been asked, or have no
-  // real choice (a single-bundle owner is scoped by their entitlement anyway).
-  if (studyModeExplicit || studyModePrompted || !studyModeAvailable) return null;
-  if (availableStudyModes.length < 2) return null;
+  if (!user || done) return null;
+  // Asked once, of every student who never chose (22/11/2026). Before, only
+  // students owning 2+ complete paid bundles were asked, so most never were.
+  if (!needsExamChoice({ role: user.role, studyModeExplicit, studyModePrompted })) return null;
 
-  const selected = choice ?? (suggested && availableStudyModes.includes(suggested) ? suggested : null);
+  const options = examChoicesFor(studentClass);
+  const suggested = suggestedExamChoice({ studentClass, selectedCourse: user.selectedCourse, subjects: user.subjects });
+  const selected = choice ?? suggested;
+  const busy = saving || studyModePending;
 
-  const confirm = async () => {
-    if (!selected) return;
-    await setStudyMode(selected);
+  const save = async () => {
+    if (!selected || busy) return;
+    setSaving(true);
+    try {
+      const patch = examChoiceProfilePatch(selected);
+      if (Object.keys(patch).length) await updateProfileAction(patch);
+      const mode = modeForChoice(selected);
+      // The study mode itself can only be set when the student owns that
+      // mode's subjects; otherwise the course is the record and the prompt is
+      // just marked answered (they keep every subject here).
+      const saved = availableStudyModes.includes(mode) ? await setStudyMode(mode) : false;
+      if (!saved) await dismissStudyModePrompt();
+      await refreshUser();
+      setDone(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save your exam.');
+    } finally {
+      setSaving(false);
+    }
   };
-
-  const dismiss = async () => {
-    setDismissing(true);
-    await dismissStudyModePrompt();
-  };
-
-  if (dismissing) return null;
 
   return (
     <motion.div
@@ -71,85 +88,62 @@ export default function StudyModeFirstRunPrompt() {
       transition={{ duration: 0.3 }}
       className="neu-raised p-4 sm:p-5 relative"
     >
-      <button
-        type="button"
-        onClick={dismiss}
-        aria-label="Not now — keep showing all subjects"
-        className="absolute top-3 right-3 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-primary/5 transition-colors"
-      >
-        <X className="w-4 h-4" />
-      </button>
-
-      <div className="flex items-center gap-2 mb-1 pr-8">
-        <Sparkles className="w-4 h-4 text-primary shrink-0" />
+      <div className="flex items-center gap-2 mb-1">
+        <GraduationCap className="w-4 h-4 text-primary shrink-0" />
         <h3 className="text-xs font-black text-foreground uppercase tracking-widest">
-          Pick your study mode
+          Which exam are you preparing for?
         </h3>
       </div>
       <p className="text-[11px] font-bold text-muted-foreground mb-3">
-        Origin will show only the subjects you actually need. You can change this any time
-        from your dashboard.
+        Origin shows the subjects you need. You can change this any time from your dashboard.
       </p>
 
-      <div role="radiogroup" aria-label="Study mode" className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
-        {availableStudyModes.map((mode) => {
-          const active = mode === selected;
+      <div role="radiogroup" aria-label="Exam" className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+        {options.map((option) => {
+          const active = option === selected;
           return (
             <button
-              key={mode}
+              key={option}
               type="button"
               role="radio"
               aria-checked={active}
-              onClick={() => setChoice(mode)}
+              disabled={busy}
+              onClick={() => setChoice(option)}
               className={cn(
                 'text-left rounded-xl px-3.5 py-2.5 transition-all',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                 active ? 'neu-inset bg-primary/10 ring-2 ring-primary' : 'neu-raised hover:-translate-y-0.5',
               )}
             >
-              <span
-                className={cn(
-                  'block text-sm font-black tracking-tight',
-                  active ? 'text-primary' : 'text-foreground',
-                )}
-              >
-                {STUDY_MODE_LABELS[mode]}
-                {mode === suggested && (
+              <span className={cn('block text-sm font-black tracking-tight', active ? 'text-primary' : 'text-foreground')}>
+                {EXAM_CHOICE_LABELS[option]}
+                {option === suggested && (
                   <span className="ml-1.5 text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                     suggested
                   </span>
                 )}
               </span>
               <span className="block text-[11px] font-bold text-muted-foreground mt-0.5">
-                {STUDY_MODE_BLURB[mode]}
+                {EXAM_CHOICE_BLURB[option]}
               </span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={confirm}
-          disabled={!selected || studyModePending}
-          className={cn(
-            'neu-raised px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all',
-            selected && !studyModePending
-              ? 'text-primary hover:-translate-y-0.5 hover:bg-primary/5'
-              : 'text-muted-foreground opacity-60 cursor-not-allowed',
-          )}
-        >
-          {studyModePending ? 'Saving…' : 'Use this mode'}
-        </button>
-        <button
-          type="button"
-          onClick={dismiss}
-          className="px-3 py-2 text-[11px] font-bold text-muted-foreground hover:text-foreground transition-colors"
-        >
-          Show me everything
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={save}
+        disabled={!selected || busy}
+        className={cn(
+          'neu-raised px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all',
+          selected && !busy
+            ? 'text-primary hover:-translate-y-0.5 hover:bg-primary/5'
+            : 'text-muted-foreground opacity-60 cursor-not-allowed',
+        )}
+      >
+        {busy ? 'Saving…' : 'Save'}
+      </button>
     </motion.div>
   );
 }

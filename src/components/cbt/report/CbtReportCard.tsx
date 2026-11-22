@@ -419,19 +419,41 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 function ReportHeader({ report }: { report: CbtReportCardData }) {
   const date = report.test.date ? new Date(report.test.date) : null;
+  // A logo that fails to load falls back to the institute's initial, so the
+  // "Institute × Origin" lockup never shows a broken image.
+  const [logoBroken, setLogoBroken] = useState(false);
+  const showLogo = Boolean(report.institute.logo) && !logoBroken;
+  const showInstitute = showLogo || Boolean(report.institute.name);
   return (
     <header className="rounded-2xl border bg-card p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          {report.institute.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={report.institute.logo}
-              alt={report.institute.name ?? "Institute"}
-              crossOrigin="anonymous"
-              className="h-11 w-11 shrink-0 rounded-xl object-contain"
-            />
-          ) : null}
+          {/* Institute × Origin. Both images are same-origin (the institute
+              logo through /api/cbt-student/report?logo=…), so the PDF keeps them. */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {showInstitute ? (
+              <>
+                {showLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={report.institute.logo!}
+                    alt={report.institute.name ?? "Institute"}
+                    onError={() => setLogoBroken(true)}
+                    className="h-11 w-11 rounded-xl object-contain"
+                  />
+                ) : (
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-base font-black text-muted-foreground">
+                    {(report.institute.name ?? "?").trim().charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <span className="text-lg font-black text-muted-foreground" aria-hidden="true">
+                  ×
+                </span>
+              </>
+            ) : null}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/Origin-New-Logo.jpeg" alt="Origin" className="h-11 w-11 rounded-xl object-contain" />
+          </div>
           <div className="min-w-0">
             {report.institute.name ? (
               <p className="truncate text-xs font-bold text-muted-foreground">{report.institute.name}</p>
