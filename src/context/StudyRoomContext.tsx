@@ -80,6 +80,9 @@ type StudyRoomContextValue = State & {
     class_levels?: number[];
     exams?: string[];
     question_count?: number;
+    subject_question_counts?: Record<string, number>;
+    seconds_per_question?: number;
+    duration_minutes?: number;
   }) => Promise<void>;
   startTest: () => Promise<void>;
   /** Set (ISO string) / edit / clear (null) the scheduled auto-start time. */
