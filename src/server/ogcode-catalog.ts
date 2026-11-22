@@ -52,7 +52,7 @@ type CatalogPageFilters = CatalogFilters & {
   offset: number;
 };
 
-type CatalogRow = {
+export type CatalogRow = {
   id: string;
   source_index: number;
   text: string;
@@ -238,6 +238,30 @@ function normalizeOptionText(value: unknown): string {
     .replace(/\s+/g, " ");
 }
 
+/** normalizeOptionText without the lower-casing: `$TtRr$` and `$ttrr$`, `Na` and `NA` differ. */
+function normalizeOptionTextCased(value: unknown): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/^[a-dA-D]\s*[).:-]\s*/, "")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Index of the ONE option equal to the answer, else null. Exact case first,
+ * then case-insensitive — options can be case twins (`$TtRr$` / `$ttrr$`).
+ */
+function optionMatchingAnswer(options: string[] | null, answerText: string | null): number | null {
+  if (!options || options.length < 2) return null;
+  const cased = normalizeOptionTextCased(answerText);
+  if (!cased) return null;
+  const exact = options.flatMap((option, index) => (normalizeOptionTextCased(option) === cased ? [index] : []));
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  const answer = normalizeOptionText(answerText);
+  const loose = options.flatMap((option, index) => (normalizeOptionText(option) === answer ? [index] : []));
+  return loose.length === 1 ? loose[0] : null;
+}
+
 /**
  * Reconciles correct_option against answer_text + options at read time so rows
  * imported by older importer versions (which mis-treated numeric answers as
@@ -256,18 +280,21 @@ function reconcileCorrectOption(
     return rawCorrectOption;
   }
 
-  const normalizedAnswer = normalizeOptionText(answerText);
-  if (!normalizedAnswer) {
+  // The stored key stands when its own option already is the answer (exact
+  // case): options can be case twins (`$TtRr$` / `$ttrr$`, `Na` / `NA`), and
+  // a first-match override used to move the key onto the wrong twin.
+  const cased = normalizeOptionTextCased(answerText);
+  if (!cased) {
+    return rawCorrectOption;
+  }
+  if (rawCorrectOption != null && normalizeOptionTextCased(options[rawCorrectOption]) === cased) {
     return rawCorrectOption;
   }
 
-  const textMatchIndex = options.findIndex((option) => normalizeOptionText(option) === normalizedAnswer);
-  if (textMatchIndex < 0) {
-    return rawCorrectOption;
-  }
-
-  // Prefer the unambiguous text match over a stored index that disagrees.
-  return textMatchIndex;
+  // Otherwise prefer the ONE option equal to the answer over a stored index
+  // that disagrees; an ambiguous match keeps the stored key.
+  const textMatchIndex = optionMatchingAnswer(options, answerText);
+  return textMatchIndex ?? rawCorrectOption;
 }
 
 /**
@@ -285,6 +312,13 @@ function reconcileQuestionType(
   answerText: string | null,
   rawCorrectOptions: unknown,
 ): { questionType: QuestionType; answerText: string | null; dropCorrectOptions: boolean } {
+  if (questionType === "subjective" && optionMatchingAnswer(options, answerText) !== null) {
+    // A choice question stored as "subjective" (the Class 9/10 import of
+    // 24/09/2026): the app shows option cards and sends an option, but text
+    // grading would mark every pick wrong. Read it as an MCQ; the key comes
+    // from reconcileCorrectOption's answer match. Mirrored in buildFilterClause.
+    return { questionType: "mcq", answerText, dropCorrectOptions: false };
+  }
   if (questionType !== "mcq" || (options && options.length > 0)) {
     return { questionType, answerText, dropCorrectOptions: false };
   }
@@ -302,7 +336,7 @@ function reconcileQuestionType(
   return { questionType: "subjective", answerText, dropCorrectOptions: false };
 }
 
-function mapCatalogRow(row: CatalogRow): StoredQuestion {
+export function mapCatalogRow(row: CatalogRow): StoredQuestion {
   const options = toTextArray(row.options);
   const rawCorrectOption = row.correct_option == null ? null : Number(row.correct_option);
   const reconciledType = reconcileQuestionType(
@@ -348,7 +382,8 @@ function mapCatalogRow(row: CatalogRow): StoredQuestion {
     isContributed: Boolean(row.is_contributed),
     occurrence: row.occurrence ?? null,
     classLevel: row.class == null ? null : Number(row.class),
-    previousYearQuestion: row.previous_year_question ?? null,
+    // Only "YES" marks a previous-year question; "NO"/blank mean not one.
+    previousYearQuestion: String(row.previous_year_question ?? "").trim().toUpperCase() === "YES" ? "YES" : null,
   };
 }
 
@@ -390,6 +425,19 @@ export function canonicalOccurrenceFamilies(value: string): string[] {
   return cleaned && cleaned.toUpperCase() !== "NA" ? [cleaned] : [];
 }
 
+/** SQL twin of normalizeOptionText(). */
+const SQL_NORM = (expr: string) =>
+  `regexp_replace(regexp_replace(LOWER(TRIM(${expr})), '^[a-d]\\s*[).:-]\\s*', ''), '\\s+', ' ', 'g')`;
+/** SQL twin of normalizeOptionTextCased(). */
+const SQL_NORM_CASED = (expr: string) =>
+  `regexp_replace(regexp_replace(TRIM(${expr}), '^[a-dA-D]\\s*[).:-]\\s*', ''), '\\s+', ' ', 'g')`;
+const SQL_MATCHES = (norm: (expr: string) => string) =>
+  `(SELECT COUNT(*) FROM jsonb_array_elements_text(options) AS o(v) WHERE ${norm("o.v")} = ${norm("answer_text")})`;
+/** SQL twin of optionMatchingAnswer() !== null. */
+export const SUBJECTIVE_CHOICE_SQL = `COALESCE(jsonb_typeof(options) = 'array' AND jsonb_array_length(options) >= 2
+  AND NULLIF(${SQL_NORM_CASED("answer_text")}, '') IS NOT NULL
+  AND (${SQL_MATCHES(SQL_NORM_CASED)} = 1 OR (${SQL_MATCHES(SQL_NORM_CASED)} = 0 AND ${SQL_MATCHES(SQL_NORM)} = 1)), FALSE)`;
+
 function buildFilterClause(filters: CatalogFilters) {
   const clauses: string[] = [];
   const values: unknown[] = [];
@@ -428,12 +476,15 @@ function buildFilterClause(filters: CatalogFilters) {
     // pages would return rows that morph to a different type after mapping.
     const optionless = `(options IS NULL OR jsonb_typeof(options) <> 'array' OR jsonb_array_length(options) = 0)`;
     const hasStoredAnswer = `(NULLIF(TRIM(answer_text), '') IS NOT NULL OR (correct_options IS NOT NULL AND jsonb_typeof(correct_options) = 'array' AND jsonb_array_length(correct_options) > 0))`;
+    // Mirrors optionMatchingAnswer(): a "subjective" row whose answer equals
+    // exactly one of its (2+) options is read as an MCQ.
+    const subjectiveChoice = `(LOWER(question_type) = 'subjective' AND ${SUBJECTIVE_CHOICE_SQL})`;
     if (type === "mcq") {
-      clauses.push(`(LOWER(question_type) = 'mcq' AND NOT ${optionless})`);
+      clauses.push(`((LOWER(question_type) = 'mcq' AND NOT ${optionless}) OR ${subjectiveChoice})`);
     } else if (type === "numerical") {
       clauses.push(`(LOWER(question_type) = 'numerical' OR (LOWER(question_type) = 'mcq' AND ${optionless} AND ${hasStoredAnswer}))`);
     } else if (type === "subjective") {
-      clauses.push(`(LOWER(question_type) = 'subjective' OR (LOWER(question_type) = 'mcq' AND ${optionless} AND NOT ${hasStoredAnswer}))`);
+      clauses.push(`((LOWER(question_type) = 'subjective' AND NOT ${SUBJECTIVE_CHOICE_SQL}) OR (LOWER(question_type) = 'mcq' AND ${optionless} AND NOT ${hasStoredAnswer}))`);
     } else {
       values.push(type);
       clauses.push(`LOWER(question_type) = $${values.length}`);

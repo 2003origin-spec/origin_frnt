@@ -270,7 +270,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
             difficulty: url.searchParams.get("difficulty"),
             type: url.searchParams.get("type"),
             search: url.searchParams.get("search"),
-            status: url.searchParams.get("status") as "solved" | "unsolved" | null,
+            status: url.searchParams.get("status") as "solved" | "unsolved" | "fresh" | null,
             chapters,
             limit: Number(limit),
             offset: offset ? Number(offset) : 0,

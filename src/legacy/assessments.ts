@@ -16,6 +16,7 @@ import {
   getOgcodeQuestionProgress,
   getOgcodeQuestionProgressMap,
   incrementOgcodeAttempt,
+  listOgcodeFinishedQuestionIds,
   markOgcodeRevealed,
   recordOgcodeTerminal,
 } from "@/server/ogcode-progress";
@@ -295,7 +296,8 @@ export type OgcodeQuestionListFilters = {
   type?: string | null;
   search?: string | null;
   chapters?: string[] | null;
-  status?: "solved" | "unsolved" | null;
+  // "fresh": not solved and not finished in practice (out of tries) — the deck.
+  status?: OgcodeStatusFilter | null;
   limit?: number | null;
   offset?: number | null;
   classes?: number[] | null;
@@ -1763,7 +1765,11 @@ async function buildQuestionLookup(store: AppStore, questionIds: string[]): Prom
 type OgcodeAttemptState = {
   attemptedIds: Set<string>;
   solvedIds: Set<string>;
+  /** Practice questions that are over for the student (only loaded for "fresh"). */
+  finishedIds?: Set<string>;
 };
+
+export type OgcodeStatusFilter = "solved" | "unsolved" | "fresh";
 
 async function buildOgcodeAttemptState(store: AppStore, userId: string): Promise<OgcodeAttemptState> {
   const attemptedIds = new Set<string>();
@@ -1793,8 +1799,8 @@ async function buildOgcodeAttemptState(store: AppStore, userId: string): Promise
   return { attemptedIds, solvedIds };
 }
 
-function normalizeOgcodeStatusFilter(status: string | null | undefined): "solved" | "unsolved" | null {
-  if (status === "solved" || status === "unsolved") {
+function normalizeOgcodeStatusFilter(status: string | null | undefined): OgcodeStatusFilter | null {
+  if (status === "solved" || status === "unsolved" || status === "fresh") {
     return status;
   }
   return null;
@@ -1824,7 +1830,7 @@ function matchesOgcodeSearch(question: StoredQuestion, rawSearch: string | null 
 
 function matchesOgcodeStatus(
   questionId: string,
-  status: "solved" | "unsolved" | null,
+  status: OgcodeStatusFilter | null,
   attemptState: OgcodeAttemptState,
 ): boolean {
   if (!status) {
@@ -1832,6 +1838,9 @@ function matchesOgcodeStatus(
   }
   if (status === "solved") {
     return attemptState.solvedIds.has(questionId);
+  }
+  if (status === "fresh" && attemptState.finishedIds?.has(questionId)) {
+    return false;
   }
   return !attemptState.solvedIds.has(questionId);
 }
@@ -2529,7 +2538,8 @@ async function selectCustomTestQuestions(
   // Representative subject label for the test title (single subject → its name).
   const subject = subjects.length === 1 ? subjects[0] : "mixed";
 
-  const difficultyValue = (payload.difficulty ?? "medium").toLowerCase();
+  // No difficulty sent (app builds before 20026) means every level, like the website's "all".
+  const difficultyValue = (payload.difficulty ?? "all").toLowerCase();
   const difficulty = difficultyValue === "all" ? null : normalizeDifficulty(difficultyValue);
   // Accept multi-select `chapters`, falling back to the legacy single `chapter`.
   const chapters = (payload.chapters?.length ? payload.chapters : (payload.chapter ? [payload.chapter] : []))
@@ -3900,7 +3910,8 @@ export async function createCustomTest(
   // free student so the OG Code sample pool keeps rendering.
   const allowed = allowedSubjectsForPremiumSurface(scope);
   try {
-    const difficultyValue = (payload.difficulty ?? "medium").toLowerCase();
+    // No difficulty sent (app builds before 20026) means every level, like the website's "all".
+    const difficultyValue = (payload.difficulty ?? "all").toLowerCase();
     const difficulty = difficultyValue === "all" ? null : normalizeDifficulty(difficultyValue);
     // These two reads are independent — run them concurrently instead of serially.
     const [recentWeakTopics, attemptedQuestionIds] = await Promise.all([
@@ -5209,6 +5220,9 @@ export async function listOgcodeQuestionPage(
   const limit = isFree ? Math.min(requestedLimit, FREE_SAMPLE_POOL_SIZE - offset) : requestedLimit;
 
   const attemptState = await buildOgcodeAttemptState(store, user.id);
+  if (status === "fresh") {
+    attemptState.finishedIds = new Set(await listOgcodeFinishedQuestionIds(user.id).catch(() => []));
+  }
 
   const localQuestionsById = new Map<string, StoredQuestion>();
   const localIds: string[] = [];
@@ -5275,7 +5289,12 @@ export async function listOgcodeQuestionPage(
         pyqOnly: filters.pyqOnly ?? false,
         contributedOnly: filters.contributedOnly ?? false,
         includeIds: status === "solved" ? solvedCatalogIds : null,
-        excludeIds: status === "unsolved" ? solvedCatalogIds : null,
+        excludeIds:
+          status === "unsolved"
+            ? solvedCatalogIds
+            : status === "fresh"
+              ? [...new Set([...solvedCatalogIds, ...(attemptState.finishedIds ?? [])])]
+              : null,
         likedByUserId: filters.likedOnly ? user.id : null,
         limit: remainingLimit,
         offset: remoteOffset,

@@ -17,15 +17,10 @@ import {
   DrawerTrigger,
 } from '@/components/ui/drawer';
 import TestConfigFields, { EMPTY_TEST_CONFIG, type TestConfigValue } from '@/components/test/TestConfigFields';
+import { useAuth } from '@/context/AuthContext';
+import { buildRoomTestPayload, type RoomTestConfigPayload } from '@/lib/study-rooms/room-test-payload';
 
-export type RoomTestConfigPayload = {
-  subjects?: string[];
-  chapters?: string[];
-  class_levels?: number[];
-  exams?: string[];
-  difficulty: string;
-  question_count: number;
-};
+export type { RoomTestConfigPayload };
 
 export function TestConfigDrawer({
   disabled,
@@ -39,6 +34,8 @@ export function TestConfigDrawer({
   useEffect(() => { setMounted(true); }, []);
   const isDark = mounted && resolvedTheme === 'dark';
 
+  // The room test is built under the HOST's study mode (NEET doubles Biology).
+  const { studyMode } = useAuth();
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<TestConfigValue>(EMPTY_TEST_CONFIG);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -46,16 +43,7 @@ export function TestConfigDrawer({
   const submit = async (): Promise<void> => {
     setIsSubmitting(true);
     try {
-      await onConfigure({
-        // Empty arrays = "any / all / mixed" — mirror the Test Builder.
-        subjects: config.subjects.length ? config.subjects : undefined,
-        chapters: config.chapters.length ? config.chapters : undefined,
-        class_levels: config.classLevels.length ? config.classLevels : undefined,
-        exams: config.exams.length ? config.exams : undefined,
-        // No user-facing difficulty filter (same as the builder) — "all".
-        difficulty: 'all',
-        question_count: config.question_count,
-      });
+      await onConfigure(buildRoomTestPayload(config, studyMode));
       toast.success('Room test configured.');
       setOpen(false);
     } catch (error) {

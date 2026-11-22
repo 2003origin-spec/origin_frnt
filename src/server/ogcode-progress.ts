@@ -259,6 +259,26 @@ export async function recordOgcodeTerminal(
   return mapRow(result.rows[0]);
 }
 
+/**
+ * Questions this student has finished in practice (solved, or out of tries).
+ * The practice deck's "fresh" status leaves these out so a student is not
+ * handed a question that is already over for them.
+ */
+export async function listOgcodeFinishedQuestionIds(userId: string): Promise<string[]> {
+  const pool = getOgcodePostgresPool();
+  if (!pool) {
+    return [];
+  }
+
+  await ensureProgressSchema();
+  const result = await pool.query<{ question_id: string }>(
+    `SELECT question_id FROM ogcode_question_progress
+      WHERE user_id = $1 AND first_terminal_at IS NOT NULL`,
+    [userId],
+  );
+  return result.rows.map((row) => row.question_id);
+}
+
 /* ── Continue Learning ────────────────────────────────────────────────────── */
 
 export type ResumeChapter = {
