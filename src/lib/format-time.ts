@@ -74,6 +74,31 @@ export function formatISTDateTimeDMY(value: Date | string | number): string {
   return `${text} IST`;
 }
 
+/**
+ * "17/10/2026 16:30" — IST, 24-hour, for spreadsheet cells whose column header
+ * already says "(IST)". Empty string for a missing or invalid value so the
+ * cell stays blank.
+ */
+export function formatISTSheetDMY(value: Date | string | number | null | undefined): string {
+  if (value == null) return '';
+  const d = toDate(value);
+  if (!d) return '';
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: IST,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(d)
+      .map((p) => [p.type, p.value]),
+  );
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+}
+
 /** "2026-10-17" (a calendar-day key, no time zone) → "17/10/2026". */
 export function dayKeyToDMY(dayKey: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);

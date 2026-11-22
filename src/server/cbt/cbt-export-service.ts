@@ -7,6 +7,7 @@
 import { getUserPostgresPool } from "@/server/user-postgres";
 import { finalizeRemark, finalizeStatusLabel, isCbtFinalizeReason } from "@/lib/cbt/finalize-reason";
 import type { CbtRoomStatus } from "@/lib/cbt/room-model";
+import { formatISTDateTimeDMY, formatISTSheetDMY } from "@/lib/format-time";
 
 import { ensureCbtSchema } from "./cbt-schema";
 import { finalizeIfExpired } from "./cbt-rooms-service";
@@ -86,7 +87,8 @@ export async function buildResultsWorkbook(
   const sheet = workbook.addWorksheet("Results");
   sheet.addRow([`Room: ${room.name ?? ""}`]);
   sheet.addRow([`Test: ${room.test_title ?? "—"}`]);
-  sheet.addRow([`Exported: ${new Date().toISOString().replace("T", " ").slice(0, 16)} UTC`]);
+  // Times are stored as exact moments (TIMESTAMPTZ, UTC); teachers read them in IST.
+  sheet.addRow([`Exported: ${formatISTDateTimeDMY(new Date())}`]);
   sheet.addRow([]);
 
   const headerRow = sheet.addRow([
@@ -99,8 +101,8 @@ export async function buildResultsWorkbook(
     ...sections.flatMap((s) => [`${s.label} Score`, `${s.label} Max`]),
     "Answered",
     "Time Taken",
-    "Joined At",
-    "Submitted At",
+    "Joined At (IST)",
+    "Submitted At (IST)",
     "Status",
     "Rejoins",
     "Violations",
@@ -130,8 +132,8 @@ export async function buildResultsWorkbook(
       }),
       Number(p.answered_count ?? 0),
       fmtTime(p.time_taken_seconds != null ? Number(p.time_taken_seconds) : null),
-      p.joined_at ? new Date(p.joined_at).toISOString().replace("T", " ").slice(0, 16) : "",
-      p.finished_at ? new Date(p.finished_at).toISOString().replace("T", " ").slice(0, 16) : "",
+      formatISTSheetDMY(p.joined_at),
+      formatISTSheetDMY(p.finished_at),
       finalizeStatusLabel(reason, p.finished_at, legacyAuto),
       Number(p.rejoin_count ?? 0),
       Number(p.violation_count ?? 0),
