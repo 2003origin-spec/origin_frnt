@@ -135,8 +135,11 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
     { name: 'For coaching', sectionId: 'for-coaching' },
     { name: 'Pricing', sectionId: 'pricing' },
     { name: 'FAQ', sectionId: 'faq' },
-    { name: 'Founders', href: '/founders' },
-  ] as { name: string; sectionId?: string; href?: string }[];
+    // Menu drawer only: with Rank predictor and For coaching the desktop bar ran 27 px over at
+    // 1024 px and 38 px at 1280 px (measured 26/11/2026). Founders stays in the drawer, the
+    // footer and the "Meet the founders" link on the page.
+    { name: 'Founders', href: '/founders', drawerOnly: true },
+  ] as { name: string; sectionId?: string; href?: string; drawerOnly?: boolean }[];
 
   // The page's one main action: guests start a free account (the hero's doubt box keeps its own
   // "Ask a doubt free"); signed-in students go to the app.
@@ -345,7 +348,7 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                 Log in in the bar (26/11/2026) xl:gap-8 became xl:gap-6 and the brand name drops a
                 size at 1024–1279 px, so 1280 px keeps a 13 px gap (measured). */}
             <div className="hidden lg:flex items-center gap-3 xl:gap-6">
-              {navLinks.map((link) => (
+              {navLinks.filter((link) => !link.drawerOnly).map((link) => (
                 link.href ? (
                   <Link
                     key={link.name}
@@ -651,6 +654,8 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                 <a href="/shipping-policy" className="inline-flex min-h-11 items-center hover:text-primary transition-colors font-medium">Shipping Policy</a>
                 <span className="hidden sm:inline text-border">•</span>
                 <a href="/faq" className="inline-flex min-h-11 items-center hover:text-primary transition-colors font-medium">FAQ</a>
+                <span className="hidden sm:inline text-border">•</span>
+                <Link href="/founders" className="inline-flex min-h-11 items-center hover:text-primary transition-colors font-medium">Founders</Link>
               </div>
               <img src="/logo/origin-mark-96.webp" alt="ORIGIN" width={48} height={48} loading="lazy" decoding="async" className="h-12 w-12 dark:brightness-110 mt-3" />
             </div>
