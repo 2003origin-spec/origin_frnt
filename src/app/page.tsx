@@ -9,9 +9,9 @@ import HomeClient from './_client';
 
 const HOME_TITLE = 'ORIGIN AI - Best Preparation Platform for JEE/NEET';
 const HOME_DESCRIPTION_WITH_PREDICTOR =
-  'AI-powered learning platform for JEE, NEET and Foundation: personalised guidance, infinite practice, 24/7 AI mentoring, and a free NEET and JEE rank predictor.';
+  'Score higher in JEE and NEET: Origin finds the chapters costing you marks, explains every mistake step by step and builds your next practice from them. Mock tests, CBT tests for coaching institutes, and a free NEET and JEE rank predictor.';
 const HOME_DESCRIPTION_WITH_COLLEGES =
-  'AI-powered learning platform for JEE, NEET and Foundation: personalised guidance, infinite practice, 24/7 AI mentoring, and a free NEET and JEE rank predictor with a JoSAA and NEET college finder.';
+  'Score higher in JEE and NEET: Origin finds the chapters costing you marks, explains every mistake step by step and builds your next practice from them. Mock tests, CBT tests for coaching institutes, and a free NEET and JEE rank predictor with a JoSAA and NEET college finder.';
 
 async function predictorFlags(): Promise<{ predictor: boolean; colleges: boolean }> {
   const { flagOverrides } = await getIncidentStateNonBlocking();
@@ -55,8 +55,10 @@ export default async function HomePage() {
   // "Only on Origin" lists a feature only while it is live: env flag plus the
   // /admin/incidents override, read from the same non-blocking snapshot.
   const { flagOverrides } = await getIncidentStateNonBlocking();
-  const flag = (key: 'originNow' | 'contest' | 'notes') => flagOverrides.get(key) ?? isFeatureEnabled(key);
-  const flags = { originNow: flag('originNow'), contest: flag('contest'), notes: flag('notes') };
+  const flag = (key: 'originNow' | 'contest' | 'notes' | 'payments') => flagOverrides.get(key) ?? isFeatureEnabled(key);
+  // payments: the price card asks /api/pricing only while payments are on; when they are off
+  // that route answers 404 on every visit, so the card shows the default price without asking.
+  const flags = { originNow: flag('originNow'), contest: flag('contest'), notes: flag('notes'), payments: flag('payments') };
   // Inside our Android app shell (UA marker OriginApp/…): no "get the app" section or pill,
   // decided on the server so nothing renders and then disappears.
   const inAppShell = parseAppVersionFromUserAgent((await headers()).get('user-agent')) !== null;

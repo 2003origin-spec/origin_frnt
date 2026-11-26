@@ -20,15 +20,16 @@ import HeroDoubtBox from '@/components/landing/HeroDoubtBox';
 import GooglePlayLogo from '@/components/landing/GooglePlayLogo';
 import {
   DayWithOrigin,
+  ForCoaching,
   OnlyOnOrigin,
   PhoneShowcase,
   PriceSection,
   ProductWindow,
   QuestionsAndClose,
   WhyTrust,
-  askInHero,
   type OnlyOnOriginFlags,
 } from '@/components/landing/orbit/OrbitSections';
+import { webglSupported } from '@/components/landing/orbit/webgl-support';
 import { GlassPanel } from '@/components/glassyui/glass-panel';
 import { GlassButton } from '@/components/glassyui/glass-button';
 import './landing-glass.css';
@@ -64,7 +65,7 @@ interface LandingPageProps {
   flags?: OnlyOnOriginFlags;
 }
 
-const NO_FLAGS: OnlyOnOriginFlags = { originNow: false, contest: false, notes: false };
+const NO_FLAGS: OnlyOnOriginFlags = { originNow: false, contest: false, notes: false, payments: false };
 
 // The hero phone's screen: the app's home (clock edited to 7:59 so it matches "Good evening").
 const HERO_SCREENS = ['/landing/app/02-home1-hd.webp'];
@@ -108,6 +109,10 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
   // headline) — also avoids streaming multi-MB GLBs + a render loop on budget
   // devices / metered data. Starts false so SSR + first paint never mount WebGL.
   const [show3DMascot, setShow3DMascot] = useState(false);
+  // The 3D mascot (three.js ~580 KB + a ~2.6 MB model) mounts only once Ori first has a side to
+  // stand on. In the hero it is hidden anyway, so before 26/11/2026 every desktop visit downloaded
+  // it for nothing. Once mounted it stays.
+  const [mascotWanted, setMascotWanted] = useState(false);
   // "Play with Ori" direct-interaction mode (dark theme only).
   const [playMode, setPlayMode] = useState(false);
   const [playMood, setPlayMood] = useState<MascotState>('idle');
@@ -127,17 +132,18 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
   const navLinks = [
     { name: 'How it works', sectionId: 'how-it-works' },
     ...(rankPredictorEnabled ? [{ name: 'Rank predictor', sectionId: 'rank-predictor' }] : []),
+    { name: 'For coaching', sectionId: 'for-coaching' },
     { name: 'Pricing', sectionId: 'pricing' },
     { name: 'FAQ', sectionId: 'faq' },
     { name: 'Founders', href: '/founders' },
   ] as { name: string; sectionId?: string; href?: string }[];
 
-  // The page's one main action: guests ask Ori in the hero; signed-in students go to the app.
-  const mainActionLabel = user ? 'Open Origin' : 'Ask a doubt free';
+  // The page's one main action: guests start a free account (the hero's doubt box keeps its own
+  // "Ask a doubt free"); signed-in students go to the app.
+  const mainActionLabel = user ? 'Open Origin' : 'Start free';
   const runMainAction = () => {
     setMobileMenuOpen(false);
-    if (user) handleBeginJourney();
-    else askInHero();
+    handleBeginJourney();
   };
 
   const scrollToSection = (sectionId: string) => {
@@ -212,7 +218,8 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
     const calc = () => {
       const w = window.innerWidth;
       setMascotSize(440); // small enough to stand in the side margin beside centred content
-      setShow3DMascot(w >= 1024);
+      // Without WebGL the model cannot draw (three.js only logs errors), so it is not loaded.
+      setShow3DMascot(w >= 1024 && webglSupported());
     };
     calc();
     window.addEventListener('resize', calc);
@@ -243,7 +250,10 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
         if (next) setMascotState(next);
         const side = best?.getAttribute('data-mascot-side');
         if (side) setMascotHidden(side === 'none');
-        if (side && side !== 'none') mascotSideVw.set(side === 'left' ? -48 : side === 'center' ? 0 : 48);
+        if (side && side !== 'none') {
+          setMascotWanted(true);
+          mascotSideVw.set(side === 'left' ? -48 : side === 'center' ? 0 : 48);
+        }
       },
       { root, threshold: [0.2, 0.4, 0.6, 0.8] },
     );
@@ -309,7 +319,7 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                     }}
                   />
                 )}
-                <OriMascot state={mascotState} className="relative w-full h-full" preload={false} />
+                {mascotWanted ? <OriMascot state={mascotState} className="relative w-full h-full" preload={false} /> : null}
               </motion.div>
             )}
           </div>
@@ -320,7 +330,7 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
           <GlassPanel variant="pill" preset="prominent" elevation="raised" className="pointer-events-auto max-w-7xl mx-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] mt-3 sm:mt-6 p-0">
           <nav className="relative flex flex-row justify-between items-center px-4 py-2.5 sm:px-6 md:px-8 md:py-3.5">
             <div className="flex items-center gap-1.5 sm:gap-3">
-              <img src="/origin-new.jpg" alt="ORIGIN" className="h-7 w-auto sm:h-9 rounded-lg object-contain" />
+              <img src="/logo/origin-mark-96.webp" alt="ORIGIN" width={36} height={36} className="h-7 w-7 sm:h-9 sm:w-9 rounded-lg object-contain" />
               <span
                 className="text-lg xs:text-xl sm:text-2xl md:text-3xl lg:text-2xl xl:text-3xl tracking-tight text-foreground font-heading font-black whitespace-nowrap"
               >
@@ -471,6 +481,7 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                 {!user && (
                   <Link
                     href="/role-selection"
+                    onClick={() => setMobileMenuOpen(false)}
                     className="mb-3 flex min-h-12 items-center gap-3 rounded-2xl border border-border/60 px-4 py-3 text-base font-heading font-black text-foreground transition-colors hover:bg-foreground/5"
                   >
                     <LogIn aria-hidden className="w-5 h-5 text-primary" /> Log in
@@ -531,11 +542,11 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                 transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
                 className="landing-h1 max-w-[14ch]"
               >
-                AI mentor for JEE and NEET students
+                Score higher in JEE and NEET
               </motion.h1>
               <p className="landing-lead mt-5 max-w-xl text-lg">
-                Type or say any Physics, Chemistry, Maths or Biology doubt. Ori explains it step by step, then helps you
-                practise what you got wrong.
+                Origin finds the chapters costing you marks, explains every mistake step by step, and builds your next
+                practice from them.
               </p>
               <div className="mt-7 max-w-2xl">
                 <HeroDoubtBox
@@ -593,11 +604,14 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
             contestSlot={flags.contest ? <ContestBanner userId={user?.id ?? null} /> : null}
           />
 
+          {/* 5b · For coaching institutes (B2B) */}
+          <ForCoaching />
+
           {/* 6 · Why trust it */}
           <WhyTrust />
 
           {/* 7 · Plans and prices */}
-          <PriceSection onSignUp={handleBeginJourney} />
+          <PriceSection onSignUp={handleBeginJourney} paymentsEnabled={flags.payments ?? false} />
 
           {/* 8 · Questions + close */}
           <QuestionsAndClose />
@@ -638,15 +652,15 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                 <span className="hidden sm:inline text-border">•</span>
                 <a href="/faq" className="inline-flex min-h-11 items-center hover:text-primary transition-colors font-medium">FAQ</a>
               </div>
-              <img src="/origin-new.jpg" alt="ORIGIN" className="h-12 w-auto dark:brightness-110 mt-3" />
+              <img src="/logo/origin-mark-96.webp" alt="ORIGIN" width={48} height={48} loading="lazy" decoding="async" className="h-12 w-12 dark:brightness-110 mt-3" />
             </div>
             <div className="flex flex-col items-center md:items-end gap-4">
               <span className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-[0.4em]">Connect With Us</span>
               <div className="flex gap-4 sm:gap-5 items-center">
-                <a href="https://chat.whatsapp.com/BBwpKNeiCypGzeVMwsw9ns?mode=gi_t" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/Whatsapp-Logo.png" alt="WhatsApp" className="h-8 sm:h-10 w-auto" /></a>
-                <a href="https://www.linkedin.com/company/o3-origin/" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/LinkedIn.png" alt="LinkedIn" className="h-8 sm:h-10 w-auto" /></a>
-                <a href="https://x.com/O3_origin" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/X.jpg" alt="X" className="h-8 sm:h-10 w-auto rounded-md" /></a>
-                <a href="https://www.instagram.com/o3.origin/?hl=en" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/Instagram.png" alt="Instagram" className="h-8 sm:h-10 w-auto" /></a>
+                <a href="https://chat.whatsapp.com/BBwpKNeiCypGzeVMwsw9ns?mode=gi_t" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/whatsapp-80.webp" alt="WhatsApp" width={40} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto" /></a>
+                <a href="https://www.linkedin.com/company/o3-origin/" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/linkedin-80.webp" alt="LinkedIn" width={42} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto" /></a>
+                <a href="https://x.com/O3_origin" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/x-80.webp" alt="X" width={40} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto rounded-md" /></a>
+                <a href="https://www.instagram.com/o3.origin/?hl=en" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/instagram-80.webp" alt="Instagram" width={40} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto" /></a>
               </div>
             </div>
           </div>

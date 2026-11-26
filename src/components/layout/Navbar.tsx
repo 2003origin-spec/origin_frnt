@@ -206,7 +206,7 @@ export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLo
                         className="p-1 rounded-xl hover:bg-primary/5 transition-colors"
                     >
                         <img
-                            src={user.role?.toLowerCase() === 'student' ? '/origin-new.jpg' : '/O3-Origin-Logo.png'}
+                            src={user.role?.toLowerCase() === 'student' ? '/logo/origin-mark-96.webp' : '/logo/o3-origin-logo-96.webp'}
                             alt="ORIGIN"
                             className="h-9 w-9 object-cover rounded-lg"
                         />
