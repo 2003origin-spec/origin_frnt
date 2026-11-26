@@ -765,7 +765,8 @@ export function CbtTestInterface() {
   if (phase === "ready" && payload) {
     const durationMin = Math.round(payload.durationSeconds / 60);
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-start overflow-y-auto neu-surface p-4 text-foreground sm:p-6">
+      <main className="flex min-h-dvh flex-col items-center justify-start neu-surface p-4 text-foreground sm:p-6">
+        {/* No overflow-y-auto here: the app shell's <main> already scrolls the page, and globals.css gives every overflow-y-auto box overscroll-behavior: contain, so a second, never-scrolling box trapped the mouse wheel (Chrome; measured 26/11/2026: wheel over the instructions moved nothing at 1280x720). */}
         <div className="my-auto w-full max-w-3xl">
           <div className="neu-raised overflow-hidden rounded-3xl">
             {/* Header */}
@@ -1193,7 +1194,7 @@ function LegendRow({ className, label }: { className: string; label: string }) {
 
 function CenteredMessage({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-start overflow-y-auto neu-surface p-6 text-center text-foreground sm:justify-center">
+    <main className="flex min-h-dvh flex-col items-center justify-start neu-surface p-6 text-center text-foreground sm:justify-center">
       <div className={`neu-raised my-auto w-full rounded-3xl p-6 sm:p-8 ${wide ? "max-w-md" : "max-w-sm"}`}>{children}</div>
     </main>
   );

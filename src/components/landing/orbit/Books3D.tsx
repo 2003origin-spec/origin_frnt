@@ -186,6 +186,20 @@ export default function Books3D() {
   // 3D wherever WebGL works (phones and tablets too); CSS books only without it. Checked once.
   useEffect(() => setWebgl(webglSupported()), []);
 
+  // The pile sits far down the page: start three.js only when it comes within 400 px of the
+  // screen (before 26/11/2026 it started right after load on every visit). Once started it
+  // stays, so scrolling back up and down never rebuilds it.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!webgl || near || !stageRef.current) return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) setNear(true);
+    }, { rootMargin: '400px 0px' });
+    io.observe(stageRef.current);
+    return () => io.disconnect();
+  }, [webgl, near]);
+
   const select = useCallback(
     (i: number | null) => {
       // The phone pile keeps a picked book in its place while it is out; putting it back
@@ -215,9 +229,14 @@ export default function Books3D() {
 
   return (
     <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-      <div>
+      <div ref={stageRef}>
         {webgl ? (
-          <BooksScene books={BOOKS} selected={selected} onSelect={select} onFail={onFail} />
+          near ? (
+            <BooksScene books={BOOKS} selected={selected} onSelect={select} onFail={onFail} />
+          ) : (
+            // Same size as the 3D stage (Books3DScene), so nothing moves when it starts.
+            <div className="h-[380px] w-full sm:h-[420px]" />
+          )
         ) : (
           book ? (
             <CssOpenBook key={book.cover} book={book} />

@@ -62,11 +62,11 @@ const websiteJsonLd = {
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: "ORIGIN AI - Best Preparation Platform for JEE/NEET",
-  description: "The most advanced AI-powered learning platform for JEE, NEET, and Foundation. Personalized guidance, infinite practice, and 24/7 AI mentoring.",
+  description: "Score higher in JEE and NEET. Origin finds the chapters costing you marks, explains every mistake step by step and builds your next practice from them, with mock tests and CBT tests for coaching institutes.",
   alternates: { canonical: "/" },
   openGraph: {
     title: "ORIGIN AI - Best Preparation Platform for JEE/NEET",
-    description: "Personalized guidance, infinite practice, and 24/7 AI mentoring for JEE and NEET scholars.",
+    description: "Score higher in JEE and NEET: find the chapters costing you marks, see every mistake explained step by step, and practise exactly those.",
     url: siteUrl,
     siteName: "ORIGIN AI",
     images: [
@@ -81,7 +81,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "ORIGIN AI - Best Preparation Platform for JEE/NEET",
-    description: "The most advanced AI-powered learning platform for JEE, NEET, and Foundation.",
+    description: "Score higher in JEE and NEET: find the chapters costing you marks and practise exactly those.",
     images: ["/origin-new.jpg"],
   },
   // Google Search Console verification (meta-tag method). Baked in so it ships

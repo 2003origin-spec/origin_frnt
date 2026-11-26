@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, MousePointerClick, Trophy, UserRoundCheck, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, FileSpreadsheet, FileUp, Mail, MonitorCheck, MousePointerClick, Trophy, UserRoundCheck, Users } from 'lucide-react';
 
 import { FormattedMessage } from '@/components/origin-ai/FormattedMessage';
 import Books3D from './Books3D';
@@ -113,6 +113,7 @@ export function PhoneShowcase({
 /* ── Screen 2: the product, big ─────────────────────────────────────────── */
 
 const PRODUCT_QUESTION = 'Why does ethanol boil at a higher temperature than dimethyl ether?';
+
 const PRODUCT_ANSWER = [
   '**Idea:** both have the formula C₂H₆O, so the difference is in how their molecules hold on to each other.',
   '',
@@ -219,7 +220,7 @@ export function DayWithOrigin({ rankPredictorEnabled }: { rankPredictorEnabled: 
       <div className="landing-wrap">
         <div className="mb-10 max-w-2xl">
           <h2 className="landing-h2">A day with Origin</h2>
-          <p className="landing-lead mt-4">From the first practice question in the morning to the doubt that keeps you up at night.</p>
+          <p className="landing-lead mt-4">From the first practice question in the morning to the mock test that shows where you stand.</p>
         </div>
 
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-16">
@@ -284,7 +285,13 @@ export function DayWithOrigin({ rankPredictorEnabled }: { rankPredictorEnabled: 
 
 /* ── Screen 5: only on Origin (flag-gated) ──────────────────────────────── */
 
-export type OnlyOnOriginFlags = { originNow: boolean; contest: boolean; notes: boolean };
+export type OnlyOnOriginFlags = {
+  originNow: boolean;
+  contest: boolean;
+  notes: boolean;
+  /** Payments on: the price card reads live prices from /api/pricing (404 while off). */
+  payments?: boolean;
+};
 
 export function OnlyOnOrigin({ flags, contestSlot }: { flags: OnlyOnOriginFlags; contestSlot?: React.ReactNode }) {
   // Live features only: a row shows only while its feature is switched on.
@@ -325,9 +332,9 @@ export function OnlyOnOrigin({ flags, contestSlot }: { flags: OnlyOnOriginFlags;
     <section id="features" data-mascot-state="curious" data-mascot-side="none" className="landing-screen relative z-10">
       <div className="landing-wrap grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <div>
-          <h2 className="landing-h2">More than an answer bot</h2>
+          <h2 className="landing-h2">Built to raise your score</h2>
           <p className="landing-lead mt-4 max-w-md">
-            Origin is built around how JEE and NEET students actually study: alone at night, with friends before a test, and with a teacher when it matters.
+            Practice on the chapters costing you marks, tests that show where you stand, and help the moment you are stuck: alone at night, with friends before a test, or with your teacher.
           </p>
         </div>
         <ul className="landing-rows">
@@ -344,6 +351,82 @@ export function OnlyOnOrigin({ flags, contestSlot }: { flags: OnlyOnOriginFlags;
           ))}
         </ul>
         {contestSlot ? <div className="lg:col-span-2">{contestSlot}</div> : null}
+      </div>
+    </section>
+  );
+}
+
+/* ── Screen 5b: for coaching institutes (B2B) ──────────────────────────── */
+
+/** Where a coaching institute writes to us. Already the public contact on the site. */
+const COACHING_CONTACT = 'mailto:adminoffice@o3origin.com?subject=Origin%20for%20our%20coaching%20institute';
+
+// Only what institutes can use today (CBT module, document import, teacher workspace).
+const COACHING_POINTS = [
+  {
+    icon: MonitorCheck,
+    tone: 'ori',
+    title: 'Live computer-based tests',
+    body: 'Run JEE and NEET style CBT tests in a live room. Students join with a code and you start when the batch is in.',
+  },
+  {
+    icon: FileUp,
+    tone: 'sky',
+    title: 'Bring your own question papers',
+    body: 'Upload a PDF paper and Origin turns it into a test you can check and edit before it goes live.',
+  },
+  {
+    icon: Users,
+    tone: 'mint',
+    title: 'Every batch in one place',
+    body: 'Keep batches and students together and see how each student scored on every test.',
+  },
+  {
+    icon: FileSpreadsheet,
+    tone: 'nova',
+    title: 'Results you can download',
+    body: 'Export each test’s results as a spreadsheet, with join and submit times in IST.',
+  },
+] as const;
+
+export function ForCoaching() {
+  return (
+    <section id="for-coaching" data-mascot-state="success" data-mascot-side="none" className="landing-screen relative z-10">
+      <div className="landing-wrap grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+        <div className="flex flex-col items-start">
+          <p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">For coaching institutes</p>
+          <h2 className="landing-h2 mt-3">Run your batch&apos;s tests on Origin</h2>
+          <p className="landing-lead mt-4 max-w-md">
+            Computer-based tests, your own question papers and every student&apos;s results, in one place your teachers can run from day one.
+          </p>
+          <div className="mt-7 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <Link
+              href="/auth?role=teacher&mode=signup"
+              className="landing-primary-btn inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold"
+            >
+              Set up as a teacher <ArrowRight aria-hidden className="h-4 w-4" />
+            </Link>
+            <a
+              href={COACHING_CONTACT}
+              className="landing-ghost-btn inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold"
+            >
+              <Mail aria-hidden className="h-4 w-4" /> Talk to us
+            </a>
+          </div>
+        </div>
+        <ul className="landing-rows">
+          {COACHING_POINTS.map(({ icon: Icon, tone, title, body }) => (
+            <li key={title} className="landing-row">
+              <span className={`landing-row__icon landing-tone--${tone}`} aria-hidden="true">
+                <Icon className="h-5 w-5" />
+              </span>
+              <div>
+                <h3 className="font-heading text-xl font-bold text-foreground">{title}</h3>
+                <p className="mt-1 text-[15px] leading-relaxed text-[var(--lg-muted-foreground)]">{body}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -367,14 +450,22 @@ export function WhyTrust() {
   useEffect(() => {
     let alive = true;
     // ?first=1 counts this page load as one site visit (the old live counter did this; it is gone).
-    fetch('/api/public/live-stats?first=1')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s: { questionsSolved?: unknown } | null) => {
-        if (alive && s && typeof s.questionsSolved === 'number' && s.questionsSolved > 0) setSolved(s.questionsSolved);
-      })
-      .catch(() => {});
+    // Sent once the browser is idle, so it no longer competes with the first paint; every visit
+    // still counts (waiting until the section is on screen would only count visitors who scroll).
+    const load = () => {
+      fetch('/api/public/live-stats?first=1')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((s: { questionsSolved?: unknown } | null) => {
+          if (alive && s && typeof s.questionsSolved === 'number' && s.questionsSolved > 0) setSolved(s.questionsSolved);
+        })
+        .catch(() => {});
+    };
+    const idle = typeof window.requestIdleCallback === 'function';
+    const handle = idle ? window.requestIdleCallback(load, { timeout: 4000 }) : window.setTimeout(load, 1500);
     return () => {
       alive = false;
+      if (idle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
     };
   }, []);
 
@@ -440,10 +531,13 @@ export function cheapestSubjectMinor(snapshot: PricingSnapshot | null): number {
 
 const rupees = (minor: number) => nf.format(Math.round(minor / 100));
 
-export function PriceSection({ onSignUp }: { onSignUp: () => void }) {
+export function PriceSection({ onSignUp, paymentsEnabled = false }: { onSignUp: () => void; paymentsEnabled?: boolean }) {
   const [pricing, setPricing] = useState<PricingSnapshot | null>(null);
 
   useEffect(() => {
+    // Payments off: /api/pricing answers 404 (requireFeatureEnabled('payments')), so asking on
+    // every visit only cost a request; the card shows the default price instead.
+    if (!paymentsEnabled) return;
     let alive = true;
     fetch('/api/pricing', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
@@ -454,7 +548,7 @@ export function PriceSection({ onSignUp }: { onSignUp: () => void }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [paymentsEnabled]);
 
   const subject = cheapestSubjectMinor(pricing);
   const bundle = pricing?.bundle && pricing.bundle.amountMinor > 0 ? pricing.bundle.amountMinor : null;
@@ -505,9 +599,9 @@ export function PriceSection({ onSignUp }: { onSignUp: () => void }) {
           </p>
           <p>
             Teaching a batch?{' '}
-            <Link href="/role-selection" className="landing-link font-semibold">
-              Set up Origin for your students
-            </Link>
+            <a href="#for-coaching" className="landing-link font-semibold">
+              See Origin for coaching institutes
+            </a>
           </p>
         </div>
       </div>
@@ -521,7 +615,7 @@ export function PriceSection({ onSignUp }: { onSignUp: () => void }) {
 const FAQ = [
   {
     q: 'What is O3 Origin?',
-    a: 'An AI-powered study platform for JEE and NEET. It finds where you are going wrong and why, then helps you fix it.',
+    a: 'An exam performance platform for JEE and NEET. It finds the chapters costing you marks and why, then helps you fix them with practice, mock tests and step-by-step help from Ori. Coaching institutes use it to run CBT tests for their batches.',
   },
   {
     q: 'Can I use Origin for free?',
