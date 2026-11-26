@@ -10,7 +10,7 @@ import type { MascotState } from '@/features/mascot/mascot-state';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import { Menu, X, Sun, Moon, Gamepad2, Smartphone } from 'lucide-react';
+import { Menu, X, Sun, Moon, Gamepad2, Smartphone, LogIn } from 'lucide-react';
 import GetAppButton from '@/components/app-download/GetAppButton';
 import AppDownloadSection from '@/components/app-download/AppDownloadSection';
 import AppDownloadPill from '@/components/app-download/AppDownloadPill';
@@ -322,7 +322,7 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
             <div className="flex items-center gap-1.5 sm:gap-3">
               <img src="/origin-new.jpg" alt="ORIGIN" className="h-7 w-auto sm:h-9 rounded-lg object-contain" />
               <span
-                className="text-lg xs:text-xl sm:text-2xl md:text-3xl tracking-tight text-foreground font-heading font-black whitespace-nowrap"
+                className="text-lg xs:text-xl sm:text-2xl md:text-3xl lg:text-2xl xl:text-3xl tracking-tight text-foreground font-heading font-black whitespace-nowrap"
               >
                 O3 Origin<sup className="text-[10px]">®</sup>
               </span>
@@ -331,8 +331,10 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
             {/* Desktop Links (lg and up; below that the six links do not fit beside the actions
                 without wrapping, so tablets use the menu drawer like phones) — scroll to page sections or route */}
             {/* gap-4 below xl: at 768–1023 px gap-8 made the bar ~20 px wider than the screen, and at
-                1024–1279 px the brand name ran 24 px under the first link (measured at 1024). */}
-            <div className="hidden lg:flex items-center gap-3 xl:gap-8">
+                1024–1279 px the brand name ran 24 px under the first link (measured at 1024). With
+                Log in in the bar (26/11/2026) xl:gap-8 became xl:gap-6 and the brand name drops a
+                size at 1024–1279 px, so 1280 px keeps a 13 px gap (measured). */}
+            <div className="hidden lg:flex items-center gap-3 xl:gap-6">
               {navLinks.map((link) => (
                 link.href ? (
                   <Link
@@ -356,11 +358,13 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4 md:gap-2 xl:gap-4">
-              {/* Get the app (desktop bar; phones get it in the menu). Icon only at 768–1279 px, where the bar is full. */}
+              {/* Get the app (desktop bar; phones get it in the menu). Icon only at 768–1279 px, where the bar is full,
+                  and left out at 1024–1279 px: with the section links and Log in it ran the bar 25 px over
+                  (measured 26/11/2026); the page's own Get the app section is below. */}
               <GetAppButton
                 placement="landing_nav"
                 label="Get the app"
-                className="landing-glass-chip hidden md:inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-border/60 px-3 xl:px-4 text-sm font-semibold text-foreground transition-colors hover:bg-foreground/5 whitespace-nowrap"
+                className="landing-glass-chip hidden md:inline-flex lg:hidden xl:inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-border/60 px-3 xl:px-4 text-sm font-semibold text-foreground transition-colors hover:bg-foreground/5 whitespace-nowrap"
               >
                 <Smartphone aria-hidden className="w-4 h-4" />
                 <span className="hidden xl:inline">Get the app</span>
@@ -369,10 +373,27 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                 variant="soft"
                 onClick={() => setTheme(actualTheme === 'dark' ? 'light' : 'dark')}
                 aria-label="Toggle dark mode"
-                className="hidden sm:inline-flex rounded-full w-11 h-11 min-w-11 p-0"
+                // From 768 px: at 640–767 px the bar has no room beside Log in, and the menu
+                // drawer (shown below 1024 px) has the same switch.
+                className="hidden md:inline-flex rounded-full w-11 h-11 min-w-11 p-0"
               >
                 {mounted && (actualTheme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-primary" />)}
               </GlassButton>
+
+              {/* Log in, for returning visitors: before 26/11/2026 the bar had no way in at first
+                  glance (only "Ask a doubt free", which asks Ori, and a Log in nowhere). Shown at
+                  every width, words only (an icon made it run 8 px under "O3 Origin" at 320 px and
+                  crowded the full desktop bar, measured). Goes to the Student / Teacher picker
+                  because the login form needs the role. */}
+              {!user && (
+                <Link
+                  href="/role-selection"
+                  data-testid="landing-login"
+                  className="landing-glass-chip inline-flex h-11 min-w-11 items-center justify-center rounded-full border border-border/60 px-3 sm:px-4 text-sm font-semibold text-foreground transition-colors hover:bg-foreground/5 whitespace-nowrap"
+                >
+                  Log in
+                </Link>
+              )}
 
               {/* Below 640 px the hero's own button and the bottom bar carry the action; here it
                   would push the brand name off the bar. */}
@@ -446,6 +467,15 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                     )
                   ))}
                 </div>
+
+                {!user && (
+                  <Link
+                    href="/role-selection"
+                    className="mb-3 flex min-h-12 items-center gap-3 rounded-2xl border border-border/60 px-4 py-3 text-base font-heading font-black text-foreground transition-colors hover:bg-foreground/5"
+                  >
+                    <LogIn aria-hidden className="w-5 h-5 text-primary" /> Log in
+                  </Link>
+                )}
 
                 <GetAppButton
                   placement="landing_menu"
