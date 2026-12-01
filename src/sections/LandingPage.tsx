@@ -666,6 +666,7 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
                 <a href="https://www.linkedin.com/company/o3-origin/" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/linkedin-80.webp" alt="LinkedIn" width={42} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto" /></a>
                 <a href="https://x.com/O3_origin" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/x-80.webp" alt="X" width={40} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto rounded-md" /></a>
                 <a href="https://www.instagram.com/o3.origin/?hl=en" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/instagram-80.webp" alt="Instagram" width={40} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto" /></a>
+                <a href="https://www.facebook.com/share/1AT68PNdWo/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer" className="hover:scale-110 transition-transform"><img src="/images/SocialMedia/Facebook.png" alt="Facebook" width={40} height={40} loading="lazy" decoding="async" className="h-8 sm:h-10 w-auto rounded-md" /></a>
               </div>
             </div>
           </div>
