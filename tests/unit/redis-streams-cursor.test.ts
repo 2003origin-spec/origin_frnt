@@ -145,3 +145,18 @@ test("the shared-helper SSE routes start from streamStartCursor, never \"$\"", a
     assert.doesNotMatch(source, /"\$"/, `${route} must not read from "$"`);
   }
 });
+
+test("empty-poll backoff floor is configured and readStreamEvents aborts immediately", async () => {
+  const { ns, MIN_EMPTY_POLL_MS, streamStartCursor } = await loadNamespace();
+  assert.ok(MIN_EMPTY_POLL_MS >= 1_000, "empty-poll floor must be >= 1s to prevent tight loops");
+
+  const ac = new AbortController();
+  const startedAt = Date.now();
+  setTimeout(() => ac.abort(), 40);
+  const events = await ns.readStreamEvents("abort-check", streamStartCursor(null), {
+    blockMs: 5_000,
+    signal: ac.signal,
+  });
+  assert.deepEqual(events, []);
+  assert.ok(Date.now() - startedAt < 1_000, "aborted read must return promptly");
+});

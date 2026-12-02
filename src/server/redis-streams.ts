@@ -38,6 +38,27 @@ let localStreamSequence = 0;
  */
 export const STREAM_TTL_SECONDS = 7 * 24 * 3600;
 
+/**
+ * Minimum delay (ms) between empty XREAD polls when Upstash HTTP REST returns
+ * immediately instead of honoring `BLOCK`. Prevents 0ms tight loops on SSE routes.
+ */
+export const MIN_EMPTY_POLL_MS = 2_000;
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function canUseLocalFallback(): boolean {
   return process.env.NODE_ENV !== "production";
 }
@@ -319,8 +340,17 @@ export function createRedisStreamNamespace<E>(config: {
         if (!canUseLocalFallback()) requireRedis();
         return readLocalStream(id, cursor, count, blockMs, options.signal);
       }
+      const startedAt = Date.now();
       const response = await redis.xread(streamKey(id), cursor, { count, blockMS: blockMs });
-      return parseRedisStreamResponse<E>(response);
+      const events = parseRedisStreamResponse<E>(response);
+      if (events.length === 0 && !options.signal?.aborted) {
+        const elapsed = Date.now() - startedAt;
+        const minWaitMs = Math.min(blockMs, MIN_EMPTY_POLL_MS);
+        if (elapsed < minWaitMs) {
+          await sleepWithAbort(minWaitMs - elapsed, options.signal);
+        }
+      }
+      return events;
     },
   };
 }
