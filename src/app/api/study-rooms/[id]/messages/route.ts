@@ -18,7 +18,8 @@ export async function GET(request: NextRequest, context: IdRouteContext) {
     const roomId = await getRoomId(context);
     await requireRoomMembership(roomId, user.id);
     const url = new URL(request.url);
-    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const rawLimit = Number(url.searchParams.get("limit") ?? 50);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100) : 50;
     return studyRoomJson({ messages: await getRoomMessages(roomId, limit) });
   } catch (error) {
     return handleStudyRoomError(error);

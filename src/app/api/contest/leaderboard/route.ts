@@ -32,7 +32,8 @@ export async function GET(request: NextRequest) {
     }
 
     const cursor = Number(url.searchParams.get("cursor")) || 0;
-    const limit = Number(url.searchParams.get("limit")) || 50;
+    const rawLimit = Number(url.searchParams.get("limit"));
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100) : 50;
     const page = await getLeaderboardPage(contestId, cursor, limit);
     return teacherJson(page);
   } catch (error) {
