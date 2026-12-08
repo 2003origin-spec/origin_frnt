@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { parseJsonBody } from "@/server/http";
 import { requireFeatureEnabled } from "@/lib/feature-flags";
-import { checkRateLimit, paymentsCouponFailureLimiter, paymentsCouponLimiter } from "@/lib/rate-limit";
+import { checkFailureBudget, checkRateLimit, paymentsCouponFailureLimiter, paymentsCouponLimiter } from "@/lib/rate-limit";
 import { requireRole } from "@/server/authz";
 import { ALL_SUBJECTS } from "@/lib/entitlements";
 import {
@@ -67,6 +67,12 @@ export async function POST(request: NextRequest) {
       // share one budget.
       const limited = await checkRateLimit(paymentsCouponLimiter, `user:${ctx.userId}`);
       if (limited) return limited;
+      // Read the failure budget BEFORE checking the code: once it is spent, no
+      // code is checked at all (otherwise a right code still answered 200).
+      const failureBudget = await checkFailureBudget([
+        { limiter: paymentsCouponFailureLimiter, identifier: `user:${ctx.userId}:ip:${callerIp(request)}` },
+      ]);
+      if (failureBudget) return failureBudget;
       const resolved = await getSubjectPriceResolved(subject);
       const result = await validateCoupon({
         code: parsed.data.couponCode,
