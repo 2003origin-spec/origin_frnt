@@ -36,6 +36,7 @@ import {
 } from "@/server/auth-client-kind";
 import type { UserImagePurpose } from "@/server/media-storage";
 import { AccountBlockedError } from "@/server/auth-errors";
+import { revokeDeviceTokensForUser } from "@/server/push/device-tokens";
 
 export const REFRESH_TOKEN_ROTATION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // Keep the immediately previous refresh hash valid for the session lifetime.
@@ -987,10 +988,37 @@ export async function dbRevokeAuthSessionByRefreshToken(refreshToken: string): P
   ]);
 }
 
+/**
+ * The user a refresh token belongs to, only when its secret matches the
+ * session's current or previous hash. Used to scope logout side effects (the
+ * app's push token) to the genuine owner. Does not check expiry or revocation.
+ */
+export async function dbRefreshSessionUserId(refreshToken: string): Promise<string | null> {
+  await ensureUserSchema();
+  const parsed = parseRefreshToken(refreshToken);
+  if (!parsed) return null;
+  const hash = await hashRefreshTokenSecret(parsed.secret);
+  const result = await pool().query(
+    `SELECT user_id FROM origin_auth_sessions
+     WHERE id = $1 AND (refresh_token_hash = $2 OR previous_refresh_token_hash = $2)
+     LIMIT 1`,
+    [parsed.sessionId, hash],
+  );
+  return (result.rows[0]?.user_id as string | undefined) ?? null;
+}
+
 export async function dbIncrementAuthTokenVersionAndRevokeSessions(userId: string): Promise<void> {
   await ensureUserSchema();
   await pool().query("UPDATE origin_users SET auth_token_version = auth_token_version + 1 WHERE id = $1", [userId]);
   await dbClearUserSessions(userId);
+  // Every session is gone, so no phone should still get this user's push
+  // previews (security review 08/12/2026, N6). Best effort: a push-table
+  // problem must not undo the sign-out above.
+  try {
+    await revokeDeviceTokensForUser(userId);
+  } catch (error) {
+    console.error("[auth] push token revoke failed", error instanceof Error ? error.message : error);
+  }
 }
 
 // ─── Task operations ──────────────────────────────────────────────────────────
