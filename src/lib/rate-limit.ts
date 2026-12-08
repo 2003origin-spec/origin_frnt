@@ -220,6 +220,8 @@ export const codeGuessDailyLimiter = createLimiter(20, "rl:code-guess-day", "24 
 // Security audit 03/12/2026: before this a script could drive ~1,000 Redis
 // commands a second through these actions.
 export const ogcodePresenceLimiter = createLimiter(20, "rl:ogcode-presence", "60 s");
+// To-do task create/edit, per user (security audit 03/12/2026; see src/server/task-limits.ts).
+export const taskWriteLimiter = createLimiter(30, "rl:task-write", "60 s");
 
 // Token-refresh flood guard. Generous on purpose: a single client can burst
 // refreshes across tabs, and CGNAT pools share one Vercel-resolved IP, so this

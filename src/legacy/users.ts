@@ -8,6 +8,7 @@ import { extractAccessFingerprint, verifyRequestAccessJwt } from "@/server/auth-
 import { normalizeAuthClientKind, resolveAuthClientKind, type AuthClientKind } from "@/server/auth-client-kind";
 import { isUserPostgresConfigured } from "@/server/user-postgres";
 import { deleteOtp, isEmailVerified } from "@/server/otp-store";
+import { taskInputProblem, taskWriteProblem } from "@/server/task-limits";
 import { dbLoginUser, dbRegisterUser, dbGetTasks, dbCreateTask, dbUpdateTask, dbDeleteTask, dbFindUserByEmail, dbFindUserById, dbCreateUser, dbUpdateUser, dbCreateAuthSession, dbGetUserCount, dbGetUserCountByRole, dbMobileInUse, dbClearUserSessions } from "@/server/db-users";
 import { isIdentityBlocked } from "@/server/user-lifecycle-store";
 import { getAllowDeletedIdentityResignup } from "@/server/platform-settings";
@@ -1665,6 +1666,10 @@ async function handleTaskCreate(request: Request, payload: UserPayload) {
 
   const user = await resolveTokenToUser(request);
   if (!user) return unauthorized();
+  const problem =
+    taskInputProblem({ text, due, category: asString(payload.category), priority: asString(payload.priority) }) ??
+    (await taskWriteProblem(user.id, { creating: true }));
+  if (problem) return badRequest(problem);
 
   if (isUserPostgresConfigured()) {
     try {
@@ -1697,6 +1702,10 @@ async function handleTaskCreate(request: Request, payload: UserPayload) {
 async function handleTaskUpdate(request: Request, payload: UserPayload, taskId: string) {
   const user = await resolveTokenToUser(request);
   if (!user) return unauthorized();
+  const updateProblem =
+    taskInputProblem({ text: asString(payload.text), due: asString(payload.due) }) ??
+    (await taskWriteProblem(user.id, { creating: false }));
+  if (updateProblem) return badRequest(updateProblem);
 
   if (isUserPostgresConfigured()) {
     try {
