@@ -36,6 +36,7 @@ import { recordOgcodeLivePeak } from '@/server/ogcode-presence-peak';
 import { createNotification } from '@/server/notifications';
 import { dbFindUserById } from '@/server/db-users';
 import { getStudentScope, subjectVisibleUnderMode } from '@/server/study-scope';
+import { userCanOpenOgcodeQuestion } from '@/server/ogcode-access';
 
 async function requireUser() {
   const user = await getServerUser();
@@ -151,6 +152,14 @@ export async function sendOgcodeChallengeAction(
   const mutual = await areMutualFollowers(user.id, toUserId);
   if (!mutual) {
     return { ok: false, error: 'not_mutual' };
+  }
+
+  // Security audit 03/12/2026: a challenge opens the question for the
+  // recipient, so the sender must be able to open it themselves. Otherwise two
+  // free accounts could challenge each other through the whole bank.
+  const challengeQuestion = await getOgcodeCatalogQuestionById(questionId, { visibility: 'ogcode' });
+  if (!challengeQuestion || !(await userCanOpenOgcodeQuestion(user, challengeQuestion))) {
+    return { ok: false, error: 'question_locked' };
   }
 
   // Study Mode: refuse to create a challenge the RECIPIENT could never open —
@@ -317,6 +326,11 @@ export async function revealOgcodeQuestionAction(
   // Contest imports are not OGCode questions: never reveal their answer here.
   const question = await getOgcodeCatalogQuestionById(questionId, { visibility: 'ogcode' });
   if (!question) {
+    return { enabled: false };
+  }
+  // Security audit 03/12/2026: the answer and explanation are only for students
+  // who may open the question (free pool / own subjects / own history).
+  if (!(await userCanOpenOgcodeQuestion(user, question))) {
     return { enabled: false };
   }
 

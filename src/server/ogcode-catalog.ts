@@ -5,6 +5,7 @@ import { toAbsoluteMediaUrl } from "@/lib/media-url";
 import { getOgcodePostgresPool, isOgcodePostgresConfigured } from "@/server/postgres";
 import { studyModeSubjects } from "@/lib/study-mode";
 import { withSchemaLock } from "@/server/schema-lock";
+import { ogcodeFreePoolSql } from "@/server/ogcode-access";
 
 declare global {
   var __originOgcodeCatalogSchemaReady: Promise<void> | undefined;
@@ -48,6 +49,8 @@ type CatalogPageFilters = CatalogFilters & {
   excludeIds?: string[] | null;
   /** §10 "Liked" filter axis — restrict to questions this user has liked. */
   likedByUserId?: string | null;
+  /** Free students: only the fixed free pool (see `ogcode-access.ts`). */
+  freePoolOnly?: boolean;
   limit: number;
   offset: number;
 };
@@ -677,6 +680,10 @@ export async function listOgcodeCatalogQuestionPage(filters: CatalogPageFilters)
     clauses.push(
       `EXISTS (SELECT 1 FROM ogcode_question_likes l WHERE l.question_id = ogcode_questions.id AND l.user_id = $${values.length})`,
     );
+  }
+
+  if (filters.freePoolOnly) {
+    clauses.push(ogcodeFreePoolSql("id"));
   }
 
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
