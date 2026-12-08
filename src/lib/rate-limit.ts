@@ -232,6 +232,13 @@ export const refreshLimiter = createLimiter(120, "rl:refresh", "60 s");
 export const aiLimiter = createLimiter(10, "rl:ai");
 
 export const voiceLimiter = createLimiter(5, "rl:voice");
+// Per-turn voice and other Gemini-backed origin-ai routes (transcribe, speak,
+// voice respond/stream/turn, speak-summary). Security audit 03/12/2026: these ran
+// on the 240/min general limit; a voice conversation needs ~3 calls per turn.
+export const voiceTurnLimiter = createLimiter(40, "rl:voice-turn");
+// GET /api/origin-ai/session: each new browser session id makes origin-ai
+// write rows, so it gets its own small budget (security audit 03/12/2026).
+export const aiSessionReadLimiter = createLimiter(30, "rl:ai-session-read", "60 s");
 
 export const submitLimiter = createLimiter(20, "rl:submit");
 
