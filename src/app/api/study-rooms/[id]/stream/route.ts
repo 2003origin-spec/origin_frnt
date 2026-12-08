@@ -46,7 +46,7 @@ export async function GET(request: NextRequest, context: IdRouteContext) {
           while (!signal.aborted && Date.now() < deadline) {
             const events = await xreadRoomEvents(roomId, cursor, {
               count: 50,
-              blockMs: 20_000,
+              blockMs: Math.max(1_000, Math.min(20_000, deadline - Date.now())),
               signal,
             });
 

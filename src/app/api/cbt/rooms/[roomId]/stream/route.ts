@@ -40,7 +40,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ roo
           // slot; EventSource reconnects by itself after a normal close.
           const deadline = Date.now() + 50_000;
           while (!signal.aborted && Date.now() < deadline) {
-            const events = await readCbtRoomEvents(roomId, cursor, { count: 50, blockMs: 20_000, signal });
+            const events = await readCbtRoomEvents(roomId, cursor, { count: 50, blockMs: Math.max(1_000, Math.min(20_000, deadline - Date.now())), signal });
 
             if (Date.now() - lastOwnershipCheck > 15_000) {
               const still = await getRoomForTeacher(ctx.cbtTeacherId, roomId);

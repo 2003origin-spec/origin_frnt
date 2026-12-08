@@ -35,3 +35,17 @@ test("every SSE stream route takes a slot and idle polls wait 4 s", () => {
     assert.match(src, /releaseStreamSlot\(/, file);
   }
 });
+
+test("no blocking read runs past the stream deadline (code review 08/12/2026)", () => {
+  // A 20 s read started at 49 s ran past maxDuration (60 s); the killed
+  // function never freed its slot.
+  for (const file of [
+    "src/app/api/cbt-student/stream/route.ts",
+    "src/app/api/cbt/rooms/[roomId]/stream/route.ts",
+    "src/app/api/study-rooms/[id]/stream/route.ts",
+  ]) {
+    const src = readFileSync(path.resolve(__dirname, "../..", file), "utf8");
+    assert.doesNotMatch(src, /blockMs: 20_000/, file);
+    assert.match(src, /blockMs: Math\.max\(1_000, Math\.min\(20_000, deadline - Date\.now\(\)\)\)/, file);
+  }
+});
