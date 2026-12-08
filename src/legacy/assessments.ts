@@ -5379,11 +5379,13 @@ export async function listOgcodeQuestions(
     if (!ogcodeSubjectVisible(question.subject, scope)) return false;
     return true;
   });
-  // Free students: only the fixed free pool. Everyone: at most one page of
-  // FREE_SAMPLE_POOL_SIZE, so this old unpaginated route can no longer hand out
-  // the whole bank in one call (security audit 03/12/2026).
-  const pool = gate.enforced && !gate.anyPremium ? filtered.filter((question) => isInOgcodeFreePool(question.id)) : filtered;
-  const scoped = pool.slice(0, FREE_SAMPLE_POOL_SIZE);
+  // Free students: only the fixed free pool, at most FREE_SAMPLE_POOL_SIZE of it
+  // (security audit 03/12/2026). Premium keeps the full list: the question page
+  // builds its Next/Previous queue from this route (code review 08/12/2026).
+  const scoped =
+    gate.enforced && !gate.anyPremium
+      ? filtered.filter((question) => isInOgcodeFreePool(question.id)).slice(0, FREE_SAMPLE_POOL_SIZE)
+      : filtered;
   return scoped
     .map((question) =>
       serializeQuestion(store, user.id, question, {

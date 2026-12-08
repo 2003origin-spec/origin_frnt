@@ -60,3 +60,12 @@ test("detail, submit, reveal, challenges and the list all use the same rule", ()
   assert.ok((actions.match(/userCanOpenOgcodeQuestion\(/g) ?? []).length >= 2, "challenge + reveal");
   assert.match(read("src/server/ogcode-catalog.ts"), /ogcodeFreePoolSql\(/);
 });
+
+test("the old unpaginated list caps only free students (code review 08/12/2026)", () => {
+  // Premium students' question page builds its Next/Previous queue from this
+  // list; capping it at 500 cut their queue short.
+  const src = readFileSync(path.resolve(__dirname, "../../src/legacy/assessments.ts"), "utf8");
+  const body = src.slice(src.indexOf("export async function listOgcodeQuestions("));
+  const block = body.slice(0, body.indexOf("return scoped"));
+  assert.match(block, /gate\.enforced && !gate\.anyPremium\s*\?\s*filtered\.filter\(\(question\) => isInOgcodeFreePool\(question\.id\)\)\.slice\(0, FREE_SAMPLE_POOL_SIZE\)\s*:\s*filtered;/);
+});
