@@ -21,7 +21,7 @@ import { resolveAuthClientKind, type AuthClientKind } from '@/server/auth-client
 import { dbCreateAuthSession, dbFindUserByEmail, dbRegisterUser } from '@/server/db-users';
 import { revokeRefreshSession } from '@/server/auth';
 import { isFeatureEnabled } from '@/lib/feature-flags';
-import { cbtOtpLimiter } from '@/lib/rate-limit';
+import { cbtOtpLimiter, codeGuessDailyLimiter, isWithinLimit } from '@/lib/rate-limit';
 import { recordAuditEvent } from '@/server/workspaces/audit';
 import { issueCbtOtp, verifyCbtOtp } from '@/server/cbt/cbt-otp';
 import { findActiveCbtTeacherByEmail, linkCbtTeacherUser } from '@/server/cbt/cbt-teachers-service';
@@ -103,6 +103,12 @@ export async function loginWithCbtOtpAction(email: string, code: string): Promis
     // send and verify — removal also revokes existing sessions).
     const teacher = await findActiveCbtTeacherByEmail(normalized);
     if (!teacher) return { ok: false, message: 'Invalid or expired code.' };
+
+    // Per-email daily guess cap: the per-code counter resets on every resend
+    // (security audit 03/12/2026).
+    if (!(await isWithinLimit(codeGuessDailyLimiter, `cbt:${normalized}`))) {
+      return { ok: false, message: 'Too many attempts today. Please try again tomorrow.' };
+    }
 
     const result = await verifyCbtOtp(normalized, cleanCode);
     if (result !== 'ok') {
