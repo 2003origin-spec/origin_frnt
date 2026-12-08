@@ -26,6 +26,8 @@ export const REVIEW_HOLD_REASONS: ReadonlySet<string> = new Set([
   "literal_too_long",
   "nesting_too_deep",
   "exponent_too_large",
+  // Security audit 03/12/2026: code-like text (`__`, `x.name`) in a formula answer.
+  "unsupported_characters",
   "exponent_tower",
   "expression_too_large",
   "number_too_large",
