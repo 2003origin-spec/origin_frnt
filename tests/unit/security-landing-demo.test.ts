@@ -29,3 +29,9 @@ test("IPv6 visitors are counted per /64, IPv4 per address", () => {
   assert.equal(demoClientKey("2001:db8:1:2:ffff::1"), "2001:db8:1:2::/64");
   assert.equal(demoClientKey("2001:db8::1"), "2001:db8:0:0::/64");
 });
+
+test("DEMO_SOLVE_DAILY_TOTAL=0 turns the paid demo off (code review 08/12/2026)", () => {
+  const src = readFileSync(path.resolve(__dirname, "../../src/app/api/public/demo-solve/route.ts"), "utf8");
+  assert.doesNotMatch(src, /DEMO_SOLVE_DAILY_TOTAL \?\? 300\) \|\| 300/);
+  assert.match(src, /const dailyLimiter = redis && DEMO_DAILY_TOTAL > 0/);
+});

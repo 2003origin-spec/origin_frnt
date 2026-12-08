@@ -23,8 +23,12 @@ const limiter = redis
 // (or a spoofable proxy) spend Gemini Pro without end. All visitors together
 // now get at most DEMO_DAILY_TOTAL real answers a day; after that, and whenever
 // Redis is missing or failing, the canned answer is returned (no AI spend).
-const DEMO_DAILY_TOTAL = Number(process.env.DEMO_SOLVE_DAILY_TOTAL ?? 300) || 300;
-const dailyLimiter = redis
+// 0 turns the paid demo off (always the canned answer); unset or invalid = 300.
+const DEMO_DAILY_TOTAL = (() => {
+  const raw = Number(process.env.DEMO_SOLVE_DAILY_TOTAL ?? 300);
+  return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 300;
+})();
+const dailyLimiter = redis && DEMO_DAILY_TOTAL > 0
   ? new Ratelimit({ redis, limiter: Ratelimit.fixedWindow(DEMO_DAILY_TOTAL, '1 d'), prefix: 'rl:demo-solve-day' })
   : null;
 
