@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import { parseJsonBody } from "@/server/http";
 import { requireFeatureEnabled } from "@/lib/feature-flags";
+import { checkRateLimit, paymentsCouponFailureLimiter, paymentsCouponLimiter } from "@/lib/rate-limit";
 import { requireRole } from "@/server/authz";
 import { ALL_SUBJECTS } from "@/lib/entitlements";
 import {
@@ -32,6 +33,14 @@ const SubjectSchema = z.object({
   subject: z.enum(ALL_SUBJECTS as [string, ...string[]]),
   couponCode: z.string().trim().min(1).max(40).optional(),
 });
+
+function callerIp(request: NextRequest): string {
+  return (
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "anonymous"
+  );
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -52,12 +61,25 @@ export async function POST(request: NextRequest) {
 
     if (action === "validate_coupon") {
       if (!parsed.data.couponCode) return teacherJson({ valid: false, reason: "Enter a coupon code." });
+      // Review 08/12/2026 (N19): this older coupon check had no rate limit, so a
+      // student could guess codes without end (a 100% code makes the order free).
+      // Same limiters and keys as /api/payments/coupon/validate, so both routes
+      // share one budget.
+      const limited = await checkRateLimit(paymentsCouponLimiter, `user:${ctx.userId}`);
+      if (limited) return limited;
       const resolved = await getSubjectPriceResolved(subject);
       const result = await validateCoupon({
         code: parsed.data.couponCode,
         userId: ctx.userId,
         target: { kind: "subject", subject, baseAmountMinor: resolved.amountMinor },
       });
+      if (!result.valid) {
+        const failureLimited = await checkRateLimit(
+          paymentsCouponFailureLimiter,
+          `user:${ctx.userId}:ip:${callerIp(request)}`,
+        );
+        if (failureLimited) return failureLimited;
+      }
       return teacherJson(result);
     }
 
