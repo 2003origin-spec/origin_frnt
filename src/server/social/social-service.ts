@@ -264,7 +264,9 @@ export async function getPublicProfile(
     name: target.name,
     avatar: target.avatar,
     joinedAt: target.joinedAt,
-    location: target.location,
+    // A private profile shows name and photo only (security audit 03/12/2026:
+    // the city was still shown to everyone).
+    location: visible ? target.location : null,
     isPrivate: Boolean(target.profilePrivate),
     isMe,
     isFollowedByMe,
@@ -730,6 +732,13 @@ export async function searchStudents(
      FROM origin_users u
      WHERE u.role = 'student' AND u.id <> $1 AND u.username IS NOT NULL
        AND (LOWER(u.username) LIKE $2 OR LOWER(u.name) LIKE $2)
+       -- Private profiles only turn up for their exact username, or for
+       -- someone they already follow / who follows them (security audit 03/12/2026).
+       AND (
+         u.profile_private IS NOT TRUE
+         OR LOWER(u.username) = $3
+         OR EXISTS(SELECT 1 FROM social.follows fp WHERE (fp.follower_id = $1 AND fp.following_id = u.id) OR (fp.follower_id = u.id AND fp.following_id = $1))
+       )
      ORDER BY (LOWER(u.username) = $3) DESC, LENGTH(u.name) ASC, u.name ASC
      LIMIT $4`,
     [viewerId, like, q, capped],
