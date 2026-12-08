@@ -311,7 +311,8 @@ export const cbtJoinFailureLimiter = createLimiter(30, "rl:cbt-join-fail", "1 h"
 // Identity recovery: reclaiming an idle attempt by name, and the probe that
 // offers it. Bounded so names can't be enumerated cheaply.
 export const cbtReclaimLimiter = createLimiter(20, "rl:cbt-reclaim", "15 m");
-export const cbtResumeLimiter = createLimiter(10, "rl:cbt-resume", "15 m");
+// Keyed by IP + room since 03/12/2026, so a whole lab behind one IP shares it.
+export const cbtResumeLimiter = createLimiter(30, "rl:cbt-resume", "15 m");
 export const cbtAutosaveLimiter = createLimiter(60, "rl:cbt-autosave", "60 s");
 export const cbtExportLimiter = createLimiter(6, "rl:cbt-export", "1 h");
 // Report cards. The student's CBT ID is the credential, so the FAILURE limiter

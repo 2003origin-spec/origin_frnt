@@ -5,7 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { CbtReclaimCandidate } from "@/lib/cbt/reclaim";
+import type { CbtReclaimCandidateView } from "@/lib/cbt/reclaim";
 
 /**
  * Anonymous student entry — join, or get an interrupted attempt back.
@@ -28,7 +28,7 @@ type JoinResponse = {
   code?: string;
   studentCode?: string;
   participantId?: string;
-  candidates?: CbtReclaimCandidate[];
+  candidates?: CbtReclaimCandidateView[];
 };
 
 function offlineFor(lastSeenAt: string | null): string {
@@ -64,7 +64,7 @@ export function CbtJoinCard({
   const [name, setName] = useState("");
   const [studentId, setStudentId] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [candidates, setCandidates] = useState<CbtReclaimCandidate[] | null>(null);
+  const [candidates, setCandidates] = useState<CbtReclaimCandidateView[] | null>(null);
   const [pending, startTransition] = useTransition();
   // Set when the server refuses a join on quota grounds, so the form stops
   // inviting retries that cannot succeed.
@@ -172,7 +172,7 @@ export function CbtJoinCard({
             <li key={c.participantId} className="neu-inset rounded-2xl p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-mono text-sm font-bold tracking-wider text-foreground">{c.studentCode}</p>
+                  <p className="font-mono text-sm font-bold tracking-wider text-foreground">Student ID ending {c.studentCodeHint}</p>
                   <p className="text-xs text-muted-foreground">
                     {c.answeredCount} answered · {offlineFor(c.lastSeenAt)}
                   </p>
