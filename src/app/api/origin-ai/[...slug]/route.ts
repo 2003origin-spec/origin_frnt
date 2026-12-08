@@ -63,6 +63,7 @@ async function studyModeForUser(user: StoredUser) {
 
 import { aiLimiter, aiSessionReadLimiter, voiceLimiter, voiceTurnLimiter, generalLimiter, checkRateLimit } from "@/lib/rate-limit";
 import { readRequiredServiceToken, ServiceAuthConfigurationError } from "@/server/service-auth";
+import { ORI_MESSAGE_MAX_LENGTH } from "@/lib/origin-ai-limits";
 import { mintOriginAiWsTicket } from "@/server/origin-ai-ws-ticket";
 import { buildOriginAiServiceHeaders } from "@/server/origin-ai-proxy-headers";
 import { getAuthContext, getAuthenticatedUser } from "@/server/authz";
@@ -107,10 +108,14 @@ const visibleQuestionSchema = z.object({
 
 // Size caps on paid AI input (security audit 03/12/2026: none existed, so one
 // request could carry megabytes of text or tens of minutes of audio).
-const MAX_AI_TEXT = 4_000;
+const MAX_AI_TEXT = ORI_MESSAGE_MAX_LENGTH;
 const MAX_SPEAK_TEXT = 3_000;
 // ~2 MB of audio as base64 (about a minute of speech at normal bitrates).
 const MAX_AUDIO_BASE64 = 2_800_000;
+// Text the student didn't type (a highlighted passage, live-call transcripts)
+// is cut to the cap rather than refused: a long selection must still get an
+// answer (code review 08/12/2026).
+const clampedText = (max: number) => z.string().transform((value) => value.slice(0, max));
 
 const pageContextSchema = z.object({
   pathname: z.string().optional(),
@@ -139,7 +144,7 @@ const pageContextSchema = z.object({
 const messageBodySchema = z.object({
   message: z.string().trim().min(1).max(MAX_AI_TEXT),
   pageContext: pageContextSchema.optional(),
-  highlightedText: z.string().max(MAX_AI_TEXT * 2).nullable().optional(),
+  highlightedText: clampedText(MAX_AI_TEXT * 2).nullable().optional(),
   threadId: z.string().trim().min(1).nullable().optional(),
   // false = text only: the native app's chat never plays the per-sentence speech.
   speech: z.boolean().optional(),
@@ -168,8 +173,8 @@ const voiceBootstrapBodySchema = z.object({
 });
 
 const voiceTurnBodySchema = z.object({
-  userTranscript: z.string().trim().min(1).max(MAX_AI_TEXT),
-  assistantTranscript: z.string().trim().min(1).max(MAX_AI_TEXT * 2),
+  userTranscript: z.string().trim().min(1).pipe(clampedText(MAX_AI_TEXT)),
+  assistantTranscript: z.string().trim().min(1).pipe(clampedText(MAX_AI_TEXT * 2)),
   liveSessionId: z.string().trim().nullable().optional(),
   responseId: z.string().trim().nullable().optional(),
   model: z.string().trim().nullable().optional(),
@@ -188,7 +193,7 @@ const voiceRespondBodySchema = z.object({
   mimeType: z.string().trim().min(1),
   voiceName: z.string().trim().nullable().optional(),
   pageContext: pageContextSchema.optional(),
-  highlightedText: z.string().max(MAX_AI_TEXT * 2).nullable().optional(),
+  highlightedText: clampedText(MAX_AI_TEXT * 2).nullable().optional(),
 });
 
 const voiceSpeakBodySchema = z.object({

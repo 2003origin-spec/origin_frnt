@@ -41,6 +41,7 @@ import { useQuota } from '@/context/QuotaContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useAuth } from '@/context/AuthContext';
 import { isSubjectInMode } from '@/lib/study-mode';
+import { ORI_MESSAGE_MAX_LENGTH } from '@/lib/origin-ai-limits';
 import {
   Tooltip,
   TooltipContent,
@@ -1199,6 +1200,7 @@ export default function DoubtSolver({ onBack, user }: DoubtSolverProps) {
                               <TooltipTrigger asChild>
                                 <textarea
                                   rows={1}
+                                  maxLength={ORI_MESSAGE_MAX_LENGTH}
                                   value={message}
                                   disabled={isTextQuotaReached}
                                   onChange={(e) => setMessage(e.target.value)}
