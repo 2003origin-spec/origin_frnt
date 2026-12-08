@@ -24,6 +24,7 @@
  * can never touch this table again.
  */
 
+import { timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
 
 import { getUserPostgresPool, isUserPostgresConfigured } from "@/server/user-postgres";
@@ -152,26 +153,77 @@ export async function verifyOtp(
   const key = keyOf(email);
   const newExpiry = new Date(Date.now() + verifiedWindowMs).toISOString();
 
-  const updated = await pool().query(
+  // Security audit 03/12/2026 + review 08/12/2026: every guess first claims one
+  // of MAX_OTP_GUESSES slots in a single row-locked UPDATE, and only then is the
+  // code compared. Counting after the compare (the 03/12 draft) let parallel
+  // guesses all be compared before the code was thrown away.
+  const claimed = await pool().query<{ otp: string | null; live: boolean; attempts: number }>(
     `UPDATE app.otps
-        SET data = data || jsonb_build_object('verified', true, 'expiresAt', $3::text),
+        SET data = jsonb_set(data, '{attempts}', to_jsonb(COALESCE((data->>'attempts')::int, 0) + 1)),
             updated_at = NOW()
       WHERE id = $1
-        AND data->>'otp' = $2
-        AND (data->>'expiresAt')::timestamptz > NOW()
-      RETURNING id`,
-    [key, otp, newExpiry],
+        AND COALESCE(data->>'verified', 'false') <> 'true'
+        AND COALESCE((data->>'attempts')::int, 0) < $2
+      RETURNING data->>'otp' AS otp,
+                (data->>'expiresAt')::timestamptz > NOW() AS live,
+                (data->>'attempts')::int AS attempts`,
+    [key, MAX_OTP_GUESSES],
   );
-  if ((updated.rowCount ?? 0) > 0) return "ok";
+  const row = claimed.rows[0];
 
-  // Distinguish "right code, too late" from "wrong code" for the user-facing
-  // message. Purely cosmetic: both are refusals.
-  const existing = await pool().query(
-    `SELECT 1 FROM app.otps WHERE id = $1 AND data->>'otp' = $2 LIMIT 1`,
-    [key, otp],
-  );
-  return (existing.rowCount ?? 0) > 0 ? "expired" : "invalid";
+  if (!row) {
+    // Nothing to claim: no code, a locked code, or one already verified. A
+    // verified code typed again (double submit, second device) still answers
+    // "ok" and extends its window, as before.
+    const reverified = await pool().query(
+      `UPDATE app.otps
+          SET data = data || jsonb_build_object('expiresAt', $3::text),
+              updated_at = NOW()
+        WHERE id = $1
+          AND COALESCE(data->>'verified', 'false') = 'true'
+          AND data->>'otp' = $2
+          AND (data->>'expiresAt')::timestamptz > NOW()
+        RETURNING id`,
+      [key, otp, newExpiry],
+    );
+    if ((reverified.rowCount ?? 0) > 0) return "ok";
+    // A locked code is removed so the next send mints a fresh one.
+    await pool().query(
+      `DELETE FROM app.otps
+        WHERE id = $1
+          AND COALESCE(data->>'verified', 'false') <> 'true'
+          AND COALESCE((data->>'attempts')::int, 0) >= $2`,
+      [key, MAX_OTP_GUESSES],
+    );
+    return "invalid";
+  }
+
+  if (row.otp !== null && safeEqual(row.otp, otp)) {
+    if (!row.live) return "expired";
+    await pool().query(
+      `UPDATE app.otps
+          SET data = data || jsonb_build_object('verified', true, 'expiresAt', $2::text),
+              updated_at = NOW()
+        WHERE id = $1`,
+      [key, newExpiry],
+    );
+    return "ok";
+  }
+
+  if (row.attempts >= MAX_OTP_GUESSES) {
+    await pool().query(`DELETE FROM app.otps WHERE id = $1 AND COALESCE(data->>'verified', 'false') <> 'true'`, [key]);
+  }
+  return "invalid";
 }
+
+function safeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(String(b));
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+/** Wrong guesses one emailed code survives before it is thrown away. */
+export const MAX_OTP_GUESSES = 5;
 
 /** Whether this email holds a verified, still-live code (registration gate). */
 export async function isEmailVerified(email: string): Promise<boolean> {

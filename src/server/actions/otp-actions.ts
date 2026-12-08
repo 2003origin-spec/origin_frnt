@@ -12,6 +12,7 @@ import {
   emailSendLimiter,
   emailSendIpLimiter,
   otpVerifyEmailLimiter,
+  codeGuessDailyLimiter,
   otpVerifyLimiter,
   isWithinLimit,
 } from '@/lib/rate-limit';
@@ -144,11 +145,12 @@ export async function verifyOtpAction(email: string, otp: string) {
   // loose per-IP cap remains as a backstop against a single IP iterating codes
   // across many addresses.
   const ip = await clientIp();
-  const [emailOk, ipOk] = await Promise.all([
+  const [emailOk, ipOk, dayOk] = await Promise.all([
     isWithinLimit(otpVerifyEmailLimiter, `email:${normalizedEmail}`),
     isWithinLimit(otpVerifyLimiter, `ip:${ip}`),
+    isWithinLimit(codeGuessDailyLimiter, `otp:${normalizedEmail}`),
   ]);
-  if (!emailOk || !ipOk) {
+  if (!emailOk || !ipOk || !dayOk) {
     return { ok: false, message: 'Too many attempts. Please try again in a few minutes.' };
   }
 
