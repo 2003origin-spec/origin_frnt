@@ -248,10 +248,18 @@ export function CbtRoomProvider({
       if (!disposed) setPhase((prev) => nextPhase(prev, "kicked"));
       es.close();
     });
+    // A refused stream (429: too many open tabs) is not retried by EventSource
+    // itself; try again in 15 s so the student never misses the start.
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    es.onerror = () => {
+      if (disposed || es.readyState !== EventSource.CLOSED || retryTimer) return;
+      retryTimer = setTimeout(() => !disposed && setStreamEpoch((epoch) => epoch + 1), 15_000);
+    };
 
     return () => {
       disposed = true;
       clearInterval(heartbeat);
+      if (retryTimer) clearTimeout(retryTimer);
       es.close();
     };
   }, [phase, streamEpoch]);
