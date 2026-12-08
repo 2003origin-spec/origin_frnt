@@ -732,6 +732,38 @@ function normalizeMobile(raw: string): string | null {
   return /^[6-9]\d{9}$/.test(local) ? local : null;
 }
 
+/**
+ * Public REST register (POST /api/users/register). Security audit 03/12/2026:
+ * this path used to skip the two gates the web form and the app apply, so anyone
+ * could create an account for an email they don't own (and the real owner later
+ * signing in with Google landed in it, with the attacker's password still set).
+ * Same gates as `signupAction`: the email must hold a verified code, and student
+ * signup obeys the "sign-ups open" switch.
+ */
+async function handleRestRegister(payload: UserPayload) {
+  const email = asString(payload.email)?.trim().toLowerCase();
+  if (!email) return badRequest('Must include "email" and "password".');
+  const role = asString(payload.role)?.toLowerCase() === "teacher" ? "teacher" : "student";
+  if (role === "student") {
+    try {
+      const { getLaunchSettings } = await import("@/server/launch-settings");
+      if (!(await getLaunchSettings()).allowSignup) {
+        return json({ detail: "New sign-ups are currently disabled. Please check back soon." }, { status: 403 });
+      }
+    } catch {
+      // Same as signupAction: a settings-store hiccup must not block signup.
+    }
+  }
+  if (!(await isEmailVerified(email))) {
+    return badRequest("Email verification required. Please verify your email first.");
+  }
+  const response = await handleRegister(payload);
+  if (response.status >= 200 && response.status < 300) {
+    await deleteOtp(email).catch(() => undefined);
+  }
+  return response;
+}
+
 export async function handleRegister(payload: UserPayload) {
   const clientKind = payloadClientKind(payload);
   const email = asString(payload.email)?.trim().toLowerCase();
@@ -1774,7 +1806,7 @@ export async function handleUsersRequest(method: string, slug: string[], request
     return handleLogin(withClientKind());
   }
   if (slug.length === 1 && slug[0] === "register" && method === "POST") {
-    return handleRegister(withClientKind());
+    return handleRestRegister(withClientKind());
   }
   if (slug.length === 1 && slug[0] === "google-login" && method === "POST") {
     return handleGoogleLogin(withClientKind());
