@@ -781,6 +781,12 @@ export async function handleRegister(payload: UserPayload) {
   if (!email || !password) {
     return badRequest('Must include "email" and "password".');
   }
+  // Review 08/12/2026 (N9): the 8-character rule lived only in the web and app
+  // forms; scripts could register 1-character passwords. bcrypt reads at most
+  // 72 bytes, and 128 keeps a body from carrying a huge "password".
+  if (password.length < 8 || password.length > 128) {
+    return badRequest("Password must be 8 to 128 characters.");
+  }
 
   // Mobile: required for BOTH students and teachers (collected on the signup
   // form). Stored as 10 digits (no +91). The server is the source of truth —

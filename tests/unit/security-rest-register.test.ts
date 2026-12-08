@@ -47,3 +47,19 @@ test("REST register refuses an email that holds no verified code", async () => {
   assert.ok(queries.some((q) => /FROM app\.otps/.test(q)), "the verified-code check ran");
   assert.ok(!queries.some((q) => /INSERT INTO (app\.)?(origin_)?users/i.test(q)), "no account row written");
 });
+
+test("register refuses passwords shorter than 8 characters (N9)", async () => {
+  const { handleRegister } = await import("../../src/legacy/users");
+  for (const password of ["a", "1234567", "x".repeat(129)]) {
+    const response = await handleRegister({
+      email: `short-${Date.now()}@example.test`,
+      password,
+      name: "Student",
+      mobile: "9876543210",
+      state: "Karnataka",
+      role: "student",
+    });
+    assert.equal(response.status, 400, password.slice(0, 10));
+    assert.match(JSON.stringify(await response.json()), /8 to 128 characters/);
+  }
+});
