@@ -31,6 +31,15 @@ test("resume is refused while the attempt is online", () => {
 
 test("the resume limiter is keyed by IP + room, not by the guessed ID", () => {
   const src = read("src/app/api/cbt-student/resume/route.ts");
-  assert.match(src, /checkRateLimit\(cbtResumeLimiter, `\$\{clientIpOf\(request\)\}:\$\{roomKey\}`\)/);
-  assert.doesNotMatch(src, /cbtResumeLimiter, `\$\{clientIpOf\(request\)\}:\$\{body\.studentCode\}`/);
+  assert.match(src, /checkRateLimit\(cbtResumeLimiter, cbtResumeLimitKey\(clientIpOf\(request\), body\.roomCode\)\)/);
+  assert.doesNotMatch(src, /studentCode\}`\)/);
+});
+
+test("resume limiter key is the same for every spelling of one room code (code review 08/12/2026)", async () => {
+  const { cbtResumeLimitKey } = await import("../../src/lib/cbt/reclaim");
+  const keys = new Set(
+    ["ab-cd12", "AB CD12", "A-B-C-D-1-2", " abcd12 "].map((code) => cbtResumeLimitKey("1.2.3.4", code)),
+  );
+  assert.equal(keys.size, 1);
+  assert.notEqual(cbtResumeLimitKey("1.2.3.4", "ABCD12"), cbtResumeLimitKey("1.2.3.4", "ABCD13"));
 });

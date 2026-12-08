@@ -5,6 +5,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import { cbtResumeLimiter, checkRateLimit } from "@/lib/rate-limit";
 import { CBT_PARTICIPANT_COOKIE, CBT_PARTICIPANT_COOKIE_OPTS } from "@/lib/cbt/participant-token";
 import { resumeParticipant } from "@/server/cbt/cbt-rooms-service";
+import { cbtResumeLimitKey } from "@/lib/cbt/reclaim";
 
 import {
   cbtEnabled,
@@ -30,8 +31,7 @@ export async function POST(request: NextRequest) {
     }
     // Keyed by IP + room, not by the typed ID: keying on the ID let one IP try a
     // fresh budget for every guessed ID (security audit 03/12/2026).
-    const roomKey = (body.slug?.trim() || body.roomCode.trim().toUpperCase()).slice(0, 64);
-    const limited = await checkRateLimit(cbtResumeLimiter, `${clientIpOf(request)}:${roomKey}`);
+    const limited = await checkRateLimit(cbtResumeLimiter, cbtResumeLimitKey(clientIpOf(request), body.roomCode));
     if (limited) return limited as unknown as NextResponse;
 
     const result = await resumeParticipant({

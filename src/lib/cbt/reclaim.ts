@@ -111,3 +111,14 @@ export function toReclaimCandidateView(candidate: CbtReclaimCandidate): CbtRecla
     lastSeenAt: candidate.lastSeenAt,
   };
 }
+
+/**
+ * Rate-limit key for /api/cbt-student/resume: IP + the room code in its stored
+ * form. Code review 08/12/2026: keying on the raw text let `AB-CD12`,
+ * `AB CD12`, … each get a fresh budget for guessing student IDs.
+ */
+export function cbtResumeLimitKey(ip: string, roomCode: string): string {
+  // Same rule as normalizeRoomCode (src/lib/study-rooms/code.ts), inlined so
+  // this file stays free of node:crypto.
+  return `${ip}:${roomCode.replace(/[\s-]+/g, "").toUpperCase().slice(0, 64)}`;
+}
