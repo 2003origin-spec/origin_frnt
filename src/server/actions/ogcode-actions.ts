@@ -4,6 +4,7 @@ import { revalidateTag, revalidatePath } from 'next/cache';
 
 import { getServerUser } from '@/lib/auth-server';
 import { isFeatureEnabled } from '@/lib/feature-flags';
+import { isWithinLimit, ogcodePresenceLimiter } from '@/lib/rate-limit';
 import { withStoreAsyncScoped, PRACTICE_SUBMIT_PERSIST_COLLECTIONS } from '@/server/store';
 import {
   submitPracticeQuestion,
@@ -79,6 +80,7 @@ export async function reportOgcodeQuestionAction(
  */
 export async function ogcodePresenceHeartbeatAction(questionId: string): Promise<{ count: number }> {
   const user = await requireUser();
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return { count: 0 };
   await recordOgcodePresence(user.id, questionId);
   const count = await getOgcodePresenceCount(questionId);
   // Sample the global live total into the daily-peak table (throttled, best-effort).
@@ -93,7 +95,8 @@ export async function ogcodePresenceHeartbeatAction(questionId: string): Promise
 
 /** §12 Read the live count for a single question without a heartbeat. */
 export async function ogcodePresenceCountAction(questionId: string): Promise<{ count: number }> {
-  await requireUser();
+  const user = await requireUser();
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return { count: 0 };
   return { count: await getOgcodePresenceCount(questionId) };
 }
 
@@ -104,6 +107,7 @@ export async function ogcodePresenceCountAction(questionId: string): Promise<{ c
  */
 export async function ogcodeScreenHeartbeatAction(): Promise<{ liveTotal: number }> {
   const user = await requireUser();
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return { liveTotal: 0 };
   await recordOgcodeScreenPresence(user.id);
   const liveTotal = await getOgcodeTotalLivePresence();
   try {
@@ -116,7 +120,9 @@ export async function ogcodeScreenHeartbeatAction(): Promise<{ liveTotal: number
 
 /** §12 Batch live counts for the visible list cards. */
 export async function ogcodePresenceCountsAction(questionIds: string[]): Promise<Record<string, number>> {
-  await requireUser();
+  const user = await requireUser();
+  if (!Array.isArray(questionIds)) return {};
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return {};
   const map = await getOgcodePresenceCounts(questionIds);
   return Object.fromEntries(map);
 }

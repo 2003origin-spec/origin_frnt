@@ -215,6 +215,11 @@ export const otpVerifyLimiter = createLimiter(100, "rl:otp-verify", "10 m", { fa
 // per-server window, so code login keeps working; each code still dies after 5
 // wrong guesses in Postgres (otp-store MAX_OTP_GUESSES).
 export const codeGuessDailyLimiter = createLimiter(20, "rl:code-guess-day", "24 h");
+// OGCode "live practicing" presence actions (heartbeats + list counts), per user.
+// A normal user with a list tab and a question tab makes ~5 calls a minute.
+// Security audit 03/12/2026: before this a script could drive ~1,000 Redis
+// commands a second through these actions.
+export const ogcodePresenceLimiter = createLimiter(20, "rl:ogcode-presence", "60 s");
 
 // Token-refresh flood guard. Generous on purpose: a single client can burst
 // refreshes across tabs, and CGNAT pools share one Vercel-resolved IP, so this
