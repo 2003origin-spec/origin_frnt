@@ -233,6 +233,12 @@ export async function removeAsset(input: {
   actorUserId: string;
   requestId?: string | null;
 }): Promise<boolean> {
+  // Security audit 03/12/2026: the material must belong to this workspace.
+  // Before this a teacher in another institute who knew the ids could delete
+  // its files.
+  if (!(await getStudyMaterial(input.workspaceId, input.materialId))) {
+    throw new AuthzError(403, "Study material not found.");
+  }
   const deleted = await removeStudyMaterialAsset(input.materialId, input.assetId);
   if (deleted) {
     await recordAuditEvent({
@@ -291,6 +297,10 @@ export async function revokeAssignment(input: {
   actorUserId: string;
   requestId?: string | null;
 }): Promise<boolean> {
+  // Same workspace check as removeAsset (security audit 03/12/2026).
+  if (!(await getStudyMaterial(input.workspaceId, input.materialId))) {
+    throw new AuthzError(403, "Study material not found.");
+  }
   const revoked = await revokeMaterialAssignment(input.materialId, input.targetType, input.targetId);
   if (revoked) {
     await recordAuditEvent({
@@ -324,7 +334,11 @@ export async function getMaterialWithAssets(
   return { ...material, assets, assetCount: assets.length };
 }
 
-export async function getAssignmentsForMaterial(materialId: string): Promise<StudyMaterialAssignment[]> {
+export async function getAssignmentsForMaterial(
+  workspaceId: string,
+  materialId: string,
+): Promise<StudyMaterialAssignment[]> {
+  if (!(await getStudyMaterial(workspaceId, materialId))) return [];
   return listMaterialAssignments(materialId);
 }
 

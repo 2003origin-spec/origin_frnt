@@ -98,6 +98,15 @@ async function dispatch(method: string, request: NextRequest, context: RouteCont
     const limited = await checkRateLimit(refreshLimiter, `ip:${ip}`, { honorIncidentMode: false });
     if (limited) return limited;
   } else if (isAuthEndpoint) {
+    // Login CSRF guard (security audit 03/12/2026): these routes are exempt
+    // from the CSRF token check, so a page on another site could post a
+    // text/plain form here and sign the visitor into the attacker's account.
+    // Requiring a JSON content type forces a CORS preflight, which fails
+    // cross-site. Nothing of ours calls these routes without JSON.
+    const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+    if (!contentType.startsWith("application/json")) {
+      return NextResponse.json({ detail: "Invalid content type." }, { status: 415 });
+    }
     const limited = await checkRateLimit(authLimiter, ip);
     if (limited) return limited;
   } else {

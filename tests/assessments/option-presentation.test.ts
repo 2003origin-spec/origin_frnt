@@ -12,6 +12,9 @@ import { withStoredUserDefaults, type AppStore, type StoredQuestion, type Stored
 
 const SECRET = "12345678901234567890123456789012";
 process.env.OPTION_SHUFFLE_SECRET = SECRET;
+// Premium gating has its own tests (security-audit-03-12); keep it out of the
+// option-shuffle checks.
+process.env.TEACHER_LAUNCH_PREMIUM_SUBSCRIPTIONS = "0";
 
 const CONTEXT = {
   userId: "user_1",

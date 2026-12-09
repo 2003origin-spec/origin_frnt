@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     const subject = url.searchParams.get("subject");
     const limit = Number(url.searchParams.get("limit")) || 20;
     const offset = Number(url.searchParams.get("offset")) || 0;
-    const page = await getPracticeQuestions(contestId, ctx.userId, { subject, limit, offset });
+    const page = await getPracticeQuestions(contestId, ctx.userId, { subject, limit, offset, role: ctx.role });
     return teacherJson(page);
   } catch (error) {
     return handleTeacherError(error);
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     const parsed = AttemptSchema.safeParse(await parseJsonBody(request));
     if (!parsed.success) return teacherJson({ detail: parsed.error.message }, { status: 400 });
     const { contestId, questionId, selectedOption } = parsed.data;
-    const result = await recordPracticeAttempt(contestId, ctx.userId, questionId, selectedOption);
+    const result = await recordPracticeAttempt(contestId, ctx.userId, questionId, selectedOption, ctx.role);
     // result = { isCorrect, correctOption, correctOptions, explanation, metrics }
     return teacherJson(result);
   } catch (error) {

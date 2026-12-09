@@ -31,12 +31,28 @@ export function useCbtRoomStream(roomId: string, initial: CbtParticipantSummary[
       }
     }
 
-    const pollTimer = setInterval(poll, 5000);
+    // Fallback poll: every 5 s only while the live stream is down; every 30 s
+    // as a safety net while it is up; never from a hidden tab (security audit
+    // 03/12/2026 — it used to run every 5 s regardless).
+    let streamUp = false;
+    let lastPoll = 0;
+    const pollTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (streamUp && Date.now() - lastPoll < 30_000) return;
+      lastPoll = Date.now();
+      void poll();
+    }, 5000);
 
     const es = new EventSource(`/api/cbt/rooms/${roomId}/stream`, { withCredentials: true });
     esRef.current = es;
-    es.onopen = () => !disposed && setConnected(true);
-    es.onerror = () => !disposed && setConnected(false); // EventSource auto-reconnects
+    es.onopen = () => {
+      streamUp = true;
+      if (!disposed) setConnected(true);
+    };
+    es.onerror = () => {
+      streamUp = false;
+      if (!disposed) setConnected(false); // EventSource auto-reconnects
+    };
     es.addEventListener("presence", (e) => {
       try {
         const data = JSON.parse((e as MessageEvent).data) as { participants: CbtParticipantSummary[] };

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useVisibleInterval } from '@/hooks/useVisibleInterval';
 
 interface LiveStats {
   visits: number;
@@ -46,7 +47,6 @@ function OdometerNumber({ value }: { value: number }) {
 
 export default function LiveCounter() {
   const [stats, setStats] = useState<LiveStats | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval>>(null);
 
   async function fetchStats(first = false) {
     try {
@@ -59,16 +59,16 @@ export default function LiveCounter() {
     }
   }
 
-  useEffect(() => {
+  // Re-pull the real numbers periodically (no client-side fabrication): the
+  // first call of a page load counts the visit; later ones run every 60 s and
+  // only while the tab is visible (security audit 03/12/2026 — was every 15 s,
+  // hidden tabs included, on the busiest page we have).
+  const tick = useCallback(() => {
     const isFirst = !visitCounted;
     visitCounted = true;
-    fetchStats(isFirst);
-    // Re-pull the real numbers periodically (no client-side fabrication).
-    intervalRef.current = setInterval(() => fetchStats(false), 15000);
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
+    void fetchStats(isFirst);
   }, []);
+  useVisibleInterval(tick, 60_000);
 
   if (!stats) return null;
 
