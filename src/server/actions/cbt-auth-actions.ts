@@ -21,7 +21,8 @@ import { resolveAuthClientKind, type AuthClientKind } from '@/server/auth-client
 import { dbCreateAuthSession, dbFindUserByEmail, dbRegisterUser } from '@/server/db-users';
 import { revokeRefreshSession } from '@/server/auth';
 import { isFeatureEnabled } from '@/lib/feature-flags';
-import { cbtOtpLimiter } from '@/lib/rate-limit';
+import { cbtOtpLimiter, isWithinLimit } from '@/lib/rate-limit';
+import { codeGuessGate } from '@/server/code-guess-gate';
 import { recordAuditEvent } from '@/server/workspaces/audit';
 import { issueCbtOtp, verifyCbtOtp } from '@/server/cbt/cbt-otp';
 import { findActiveCbtTeacherByEmail, linkCbtTeacherUser } from '@/server/cbt/cbt-teachers-service';
@@ -99,13 +100,28 @@ export async function loginWithCbtOtpAction(email: string, code: string): Promis
     const cleanCode = (code ?? '').trim();
     if (!normalized || !cleanCode) return { ok: false, message: 'Email and code are required.' };
 
+    // Daily wrong-guess cap (the per-code counter resets on every resend). Checked
+    // BEFORE the allowlist lookup and counted for every wrong attempt, teacher or
+    // not, so the "too many" reply never reveals who is a teacher (security
+    // review 08/12/2026).
+    const ip = await clientIp();
+    if (!(await codeGuessGate.canGuess('cbt', normalized, ip))) {
+      return { ok: false, message: 'Too many attempts today. Please try again tomorrow.' };
+    }
+
     // Re-check the allowlist on verify (a teacher may have been removed between
     // send and verify — removal also revokes existing sessions).
     const teacher = await findActiveCbtTeacherByEmail(normalized);
-    if (!teacher) return { ok: false, message: 'Invalid or expired code.' };
+    if (!teacher) {
+      await codeGuessGate.recordWrongGuess('cbt', normalized, ip);
+      return { ok: false, message: 'Invalid or expired code.' };
+    }
 
     const result = await verifyCbtOtp(normalized, cleanCode);
     if (result !== 'ok') {
+      if (result === 'invalid' || result === 'not_found') {
+        await codeGuessGate.recordWrongGuess('cbt', normalized, ip);
+      }
       return {
         ok: false,
         message: result === 'locked'

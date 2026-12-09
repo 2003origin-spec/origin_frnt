@@ -41,8 +41,11 @@ export const STREAM_TTL_SECONDS = 7 * 24 * 3600;
 /**
  * Minimum delay (ms) between empty XREAD polls when Upstash HTTP REST returns
  * immediately instead of honoring `BLOCK`. Prevents 0ms tight loops on SSE routes.
+ * 2 s → 4 s on 03/12/2026 (security audit): halves the Redis reads of every
+ * idle stream; room events now arrive up to 4 s late, which no screen needs
+ * faster.
  */
-export const MIN_EMPTY_POLL_MS = 2_000;
+export const MIN_EMPTY_POLL_MS = 4_000;
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0 || signal?.aborted) return Promise.resolve();
@@ -353,4 +356,79 @@ export function createRedisStreamNamespace<E>(config: {
       return events;
     },
   };
+}
+
+
+// ── Open-stream cap (security audit 03/12/2026) ─────────────────────────────
+
+/**
+ * Every open SSE stream polls Redis about 15 times a minute, and nothing
+ * stopped one user opening 50 tabs (or a script opening 500 connections) on the
+ * same room. Each stream now takes a slot in a sorted set keyed per user per
+ * room. Slots are scored by start time and dropped after `maxAgeMs`, so a
+ * function killed at maxDuration (whose `finally` never ran) frees its slot by
+ * itself.
+ */
+export const STREAM_SLOT_MAX_AGE_MS = 90_000;
+const localSlots = new Map<string, Map<string, number>>();
+
+export const STREAM_SLOT_ACQUIRE_LUA = `
+redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, ARGV[1])
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+redis.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
+redis.call('PEXPIRE', KEYS[1], ARGV[5])
+return 1
+`;
+
+export async function acquireStreamSlot(
+  key: string,
+  max: number,
+  now = Date.now(),
+): Promise<string | null> {
+  const slotId = `${now}-${Math.random().toString(36).slice(2, 10)}`;
+  const floor = now - STREAM_SLOT_MAX_AGE_MS;
+  if (!sharedRedis) {
+    const slots = localSlots.get(key) ?? new Map<string, number>();
+    for (const [id, startedAt] of slots) if (startedAt <= floor) slots.delete(id);
+    if (slots.size >= max) return null;
+    slots.set(slotId, now);
+    localSlots.set(key, slots);
+    return slotId;
+  }
+  const redisKey = `stream-slots:${key}`;
+  try {
+    // One Lua script, so prune + count + add is atomic. Security review
+    // 08/12/2026: the old count-then-add in two round trips let a burst of
+    // parallel opens all read the same count and all get a slot.
+    const admitted = await sharedRedis.eval(
+      STREAM_SLOT_ACQUIRE_LUA,
+      [redisKey],
+      [String(floor), String(max), String(now), slotId, String(STREAM_SLOT_MAX_AGE_MS)],
+    );
+    return Number(admitted) === 1 ? slotId : null;
+  } catch {
+    // Redis trouble must never block a live exam: let the stream open.
+    return slotId;
+  }
+}
+
+export async function releaseStreamSlot(key: string, slotId: string | null): Promise<void> {
+  if (!slotId) return;
+  if (!sharedRedis) {
+    localSlots.get(key)?.delete(slotId);
+    return;
+  }
+  try {
+    await sharedRedis.zrem(`stream-slots:${key}`, slotId);
+  } catch {
+    // ages out on its own
+  }
+}
+
+/** Plain 429 for a refused stream; EventSource clients retry later on their own. */
+export function tooManyStreamsResponse(): Response {
+  return new Response(JSON.stringify({ detail: "Too many open live connections. Close other tabs and try again." }), {
+    status: 429,
+    headers: { "Content-Type": "application/json", "Retry-After": "30", "Cache-Control": "no-store" },
+  });
 }

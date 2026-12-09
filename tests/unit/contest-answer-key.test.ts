@@ -18,6 +18,9 @@ process.env.OGCODE_DATABASE_URL = FAKE_URL;
 delete process.env.USER_REPLICA_DATABASE_URL;
 delete process.env.UPSTASH_REDIS_REST_URL;
 delete process.env.UPSTASH_REDIS_REST_TOKEN;
+// Premium gating is tested on its own (security-review-08-12, ogcode-access);
+// these tests check the contest-paper rules with the practice set fully open.
+process.env.TEACHER_LAUNCH_PREMIUM_SUBSCRIPTIONS = "0";
 
 type Row = Record<string, unknown>;
 type Call = { sql: string; params: unknown[] };

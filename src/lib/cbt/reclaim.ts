@@ -87,3 +87,27 @@ export function pickReclaimCandidates(input: ReclaimInput): CbtReclaimCandidate[
       lastSeenAt: row.lastSeenAt,
     }));
 }
+
+/** What the join page may show for a candidate: never the full student ID. */
+export type CbtReclaimCandidateView = {
+  participantId: string;
+  /** Last two characters only, to help the student recognise their attempt. */
+  studentCodeHint: string;
+  answeredCount: number;
+  lastSeenAt: string | null;
+};
+
+/**
+ * Security audit 03/12/2026: the candidate list is shown to whoever types a
+ * matching name, so it must not carry the permanent student ID. Before this a
+ * classmate could type your name, read your ID, and later resume your attempt
+ * by ID from another device.
+ */
+export function toReclaimCandidateView(candidate: CbtReclaimCandidate): CbtReclaimCandidateView {
+  return {
+    participantId: candidate.participantId,
+    studentCodeHint: candidate.studentCode.slice(-2),
+    answeredCount: candidate.answeredCount,
+    lastSeenAt: candidate.lastSeenAt,
+  };
+}

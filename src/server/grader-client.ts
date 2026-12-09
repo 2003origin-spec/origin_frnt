@@ -1,5 +1,6 @@
 import type { StoredQuestion, StoredUserAnswer } from "@/server/store";
 import { getRequestId, REQUEST_ID_HEADER } from "@/lib/request-id";
+import { symbolicSpecFor } from "@/lib/assessments/symbolic-guard";
 
 export type GraderScoringPolicy = {
   correctMarks: number;
@@ -201,7 +202,7 @@ function toRemoteQuestion(question: StoredQuestion): RemoteQuestionSnapshot {
     correct_option: question.correctOption,
     correct_options: question.correctOptions ?? [],
     matrix_data: question.matrixData ?? null,
-    answer_text: question.answerText ?? null,
+    answer_text: looksLikeCodeInjection(question.answerText, isSymbolicQuestion(question)) ? null : (question.answerText ?? null),
     explanation: question.explanation ?? null,
     hint: question.hint ?? null,
     tolerance: question.tolerance ?? null,
@@ -209,9 +210,34 @@ function toRemoteQuestion(question: StoredQuestion): RemoteQuestionSnapshot {
   };
 }
 
-function toRemoteAnswer(answer: StoredUserAnswer): RemoteSubmittedAnswer {
+/**
+ * Security audit 03/12/2026: the grader parses formula answers with sympy, whose
+ * parser ends in Python eval(); `sqrt.__globals__...` ran code in the grader.
+ * The grader now refuses that itself; this is the second lock, so such text
+ * never leaves Next.js. Maths and prose never contain a double underscore or a
+ * dot glued between a name and another name (`x.name`, `).get`); a sentence
+ * like "5 N. Then" has a space before the capital, which is allowed.
+ */
+export function looksLikeCodeInjection(text: string | null | undefined, symbolic = false): boolean {
+  if (!text) return false;
+  // Security review 08/12/2026: the grader applies NFKC before parsing, so
+  // full-width "＿" / "．" (and other compatibility forms) BECOME "_" / "." there.
+  // Check the same normalised text the grader will see.
+  const normalized = text.normalize("NFKC");
+  if (normalized.includes("__")) return true;
+  // The dot rule only for formula questions: prose answers legitimately say "i.e.".
+  // Same rule as the grader's own guard: any dot before a name ("1 .real" too).
+  return symbolic && /\.\s*[A-Za-z_]/.test(normalized);
+}
+
+function isSymbolicQuestion(question: StoredQuestion): boolean {
+  return symbolicSpecFor(question) !== null;
+}
+
+function toRemoteAnswer(answer: StoredUserAnswer, question: StoredQuestion): RemoteSubmittedAnswer {
   return {
-    answer_text: answer.answerText ?? null,
+    // Sent as empty (graded as no answer) rather than passed to the parser.
+    answer_text: looksLikeCodeInjection(answer.answerText, isSymbolicQuestion(question)) ? null : (answer.answerText ?? null),
     selected_option: answer.selectedOption,
     selected_options: answer.selectedOptions ?? [],
     matrix_pairs: answer.matrixPairs ?? [],
@@ -372,7 +398,7 @@ export async function gradeAssessmentBatchWithService(input: {
     scoring_policy: toRemotePolicy(input.scoringPolicy),
     items: input.items.map((item) => ({
       question: toRemoteQuestion(item.question),
-      submitted_answer: toRemoteAnswer(item.answer),
+      submitted_answer: toRemoteAnswer(item.answer, item.question),
       attempt_ref: item.attemptRef ?? item.question.id,
       scoring_policy: item.scoringPolicy ? toRemotePolicy(item.scoringPolicy) : undefined,
     })),

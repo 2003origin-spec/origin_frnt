@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 
 import { emailSendLimiter, otpVerifyLimiter, refreshLimiter, isWithinLimit } from '@/lib/rate-limit';
+import { codeGuessGate } from '@/server/code-guess-gate';
 import { loginAccountKey, loginGate, otpLoginKey, shouldCountLoginFailure } from '@/server/auth-login-gate';
 
 import { handleGoogleLogin, handleGoogleSignup, handleLogin, handleRegister, handleRefresh, serializeUser, handleLoginWithOtp } from '@/server/users';
@@ -513,6 +514,12 @@ export async function resetPasswordAction(input: {
   if (!(await isWithinLimit(otpVerifyLimiter, `reset-verify-ip:${ip}`))) {
     return { ok: false, error: 'Too many attempts. Please try again in a few minutes.' };
   }
+  // Daily wrong-guess cap: the DB lock resets on every resend, so without this one
+  // account could take ~4,300 guesses a day (security audit 03/12/2026). Counts
+  // wrong codes only, per email + network (security review 08/12/2026).
+  if (!(await codeGuessGate.canGuess('reset', email, ip))) {
+    return { ok: false, error: 'Too many attempts today. Please try again tomorrow.' };
+  }
   try {
     const result = await verifyAndResetPassword(email, normalizeResetRole(input.role), code, newPassword);
     switch (result) {
@@ -525,6 +532,7 @@ export async function resetPasswordAction(input: {
         ]);
         return { ok: true };
       case 'invalid':
+        await codeGuessGate.recordWrongGuess('reset', email, ip);
         return { ok: false, error: 'Incorrect code. Please try again.' };
       case 'expired':
         return { ok: false, error: 'This code has expired. Request a new one.' };

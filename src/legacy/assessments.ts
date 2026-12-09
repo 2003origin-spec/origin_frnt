@@ -53,6 +53,7 @@ import { getDailyQuestionId } from "@/server/ogcode-daily-question";
 import { istDateKey, istEpochDay } from "@/lib/ist-day";
 import { eligibleClassBand } from "@/lib/qotd-eligibility";
 import { subjectForDay } from "@/lib/qotd-rotation";
+import { canOpenOgcodeQuestion, isInOgcodeFreePool, throwOgcodeQuestionLocked } from "@/server/ogcode-access";
 import { policyOverridesFromPersistedTest } from "@/server/assessments/full-test-builder";
 import { consumeAttemptStartQuietly, resolveAttemptTimeTaken } from "@/server/attempt-starts";
 import { minutesToSeconds } from "@/server/attempt-timing";
@@ -5231,6 +5232,8 @@ export async function listOgcodeQuestionPage(
     if (matchesLocalOgcodeQuestion(question, { ...filters, chapters, status }, attemptState)) {
       // Hide local questions outside the scope (unentitled OR out of mode).
       if (scoped && !ogcodeSubjectVisible(question.subject, scope)) return;
+      // Free students only ever see the fixed free pool (security audit 03/12/2026).
+      if (isFree && !isInOgcodeFreePool(question.id)) return;
       localIds.push(question.id);
     }
   });
@@ -5296,6 +5299,7 @@ export async function listOgcodeQuestionPage(
               ? [...new Set([...solvedCatalogIds, ...(attemptState.finishedIds ?? [])])]
               : null,
         likedByUserId: filters.likedOnly ? user.id : null,
+        freePoolOnly: isFree,
         limit: remainingLimit,
         offset: remoteOffset,
       }).catch(() => ({ items: [], total: 0 }))
@@ -5375,7 +5379,11 @@ export async function listOgcodeQuestions(
     if (!ogcodeSubjectVisible(question.subject, scope)) return false;
     return true;
   });
-  const scoped = gate.enforced && !gate.anyPremium ? filtered.slice(0, FREE_SAMPLE_POOL_SIZE) : filtered;
+  // Free students: only the fixed free pool. Everyone: at most one page of
+  // FREE_SAMPLE_POOL_SIZE, so this old unpaginated route can no longer hand out
+  // the whole bank in one call (security audit 03/12/2026).
+  const pool = gate.enforced && !gate.anyPremium ? filtered.filter((question) => isInOgcodeFreePool(question.id)) : filtered;
+  const scoped = pool.slice(0, FREE_SAMPLE_POOL_SIZE);
   return scoped
     .map((question) =>
       serializeQuestion(store, user.id, question, {
@@ -5389,6 +5397,30 @@ export async function listOgcodeQuestions(
         },
       }),
     );
+}
+
+function hasAttemptedPractice(store: AppStore, userId: string, questionId: string): boolean {
+  return store.practiceAttempts.some((attempt) => attempt.userId === userId && attempt.questionId === questionId);
+}
+
+/** Throws `premium_required` (403) unless this student may open the question. */
+export async function assertOgcodeQuestionOpen(
+  store: AppStore,
+  user: StoredUser,
+  resolved: ResolvedQuestion,
+  scope: Awaited<ReturnType<typeof getStudentScope>>,
+): Promise<void> {
+  if (!scope.gate.enforced) return;
+  let attemptedBefore = hasAttemptedPractice(store, user.id, resolved.question.id);
+  if (!attemptedBefore && isFeatureEnabled("ogcodeScoringV2") && resolved.source === "catalog") {
+    try {
+      attemptedBefore = (await getOgcodeQuestionProgress(user.id, resolved.question.id)).attempted;
+    } catch {
+      attemptedBefore = false;
+    }
+  }
+  const open = await canOpenOgcodeQuestion(user, resolved.question, scope, { attemptedBefore });
+  if (!open) throwOgcodeQuestionLocked(scope);
 }
 
 export async function getPracticeQuestionDetail(store: AppStore, user: StoredUser, questionId: string) {
@@ -5407,6 +5439,10 @@ export async function getPracticeQuestionDetail(store: AppStore, user: StoredUse
       throwOutOfModeForbidden(resolved.question.subject, scope);
     }
   }
+  // Security audit 03/12/2026: free students only open the fixed free pool,
+  // premium students only their own subjects (plus their history, QOTD and
+  // friend challenges). Before this any id opened for anyone.
+  await assertOgcodeQuestionOpen(store, user, resolved, scope);
 
   const base = serializeQuestion(store, user.id, resolved.question, {
     includeCorrectFields: false,
@@ -5767,6 +5803,13 @@ export async function submitPracticeQuestion(
 ) {
   const resolved = await resolvePracticeQuestion(store, questionId);
   const question = resolved.question;
+  // Security audit 03/12/2026: submit returns the right answer and explanation
+  // even for a wrong try, so it needs the same lock as opening the question.
+  const submitScope = await getStudentScope(user.id, user.role);
+  if (!subjectVisibleUnderMode(question.subject, submitScope) && !hasAttemptedPractice(store, user.id, question.id)) {
+    throwOutOfModeForbidden(question.subject, submitScope);
+  }
+  await assertOgcodeQuestionOpen(store, user, resolved, submitScope);
   const rawAnswer = normalizeAnswer(payload);
   rawAnswer.questionId = question.id;
   const prepared = remapPresentedAnswer(user.id, question, rawAnswer);
