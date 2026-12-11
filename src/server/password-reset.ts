@@ -105,11 +105,19 @@ export async function requestPasswordReset(
   const devSurface =
     process.env.NODE_ENV !== "production" && !process.env.SMTP_HOST && !process.env.SES_SMTP_HOST;
 
-  const existing = await pool().query<{ last_sent_at: string | null }>(
-    "SELECT last_sent_at FROM origin_password_reset_otps WHERE email = $1 AND role = $2",
+  const existing = await pool().query<{ last_sent_at: string | null; attempts: number; expires_at: string }>(
+    "SELECT last_sent_at, attempts, expires_at FROM origin_password_reset_otps WHERE email = $1 AND role = $2",
     [to, role],
   );
   const lastSent = existing.rows[0]?.last_sent_at;
+  // Security audit 03/12/2026: a resend used to set attempts = 0, so every
+  // resend bought 5 fresh guesses. A code locked by 5 wrong guesses now stays
+  // locked (no new code is sent) until it expires, and a resend of a live code
+  // keeps its failure count.
+  const current = existing.rows[0];
+  if (current && current.attempts >= MAX_ATTEMPTS && new Date(current.expires_at).getTime() > Date.now()) {
+    return { sent: false };
+  }
   if (!devSurface && lastSent && Date.now() - new Date(lastSent).getTime() < RESEND_COOLDOWN_MS) {
     return { sent: false };
   }
@@ -122,7 +130,7 @@ export async function requestPasswordReset(
      ON CONFLICT (email, role) DO UPDATE SET
        code_hash = EXCLUDED.code_hash,
        expires_at = EXCLUDED.expires_at,
-       attempts = 0,
+       attempts = CASE WHEN origin_password_reset_otps.expires_at > NOW() THEN origin_password_reset_otps.attempts ELSE 0 END,
        last_sent_at = NOW()`,
     [to, role, hashCode(code), expiresAt],
   );
@@ -164,7 +172,7 @@ export async function verifyAndResetPassword(
       return "expired";
     }
     if (row.attempts >= MAX_ATTEMPTS) {
-      await client.query("DELETE FROM origin_password_reset_otps WHERE email = $1 AND role = $2", [to, role]);
+      // Kept (not deleted) until it expires, so a resend can't mint a fresh code.
       await client.query("COMMIT");
       return "locked";
     }

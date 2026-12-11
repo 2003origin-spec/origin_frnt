@@ -193,7 +193,7 @@ export async function POST(
         return teacherJson({ success: revoked });
       }
       case "assignments": {
-        const assignments = await getAssignmentsForMaterial(materialId);
+        const assignments = await getAssignmentsForMaterial(workspaceId, materialId);
         return teacherJson({ assignments });
       }
       default:

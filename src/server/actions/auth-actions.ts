@@ -3,7 +3,7 @@
 import { cookies, headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 
-import { emailSendLimiter, otpVerifyLimiter, refreshLimiter, isWithinLimit } from '@/lib/rate-limit';
+import { emailSendLimiter, otpVerifyLimiter, codeGuessDailyLimiter, refreshLimiter, isWithinLimit } from '@/lib/rate-limit';
 import { loginAccountKey, loginGate, otpLoginKey, shouldCountLoginFailure } from '@/server/auth-login-gate';
 
 import { handleGoogleLogin, handleGoogleSignup, handleLogin, handleRegister, handleRefresh, serializeUser, handleLoginWithOtp } from '@/server/users';
@@ -512,6 +512,11 @@ export async function resetPasswordAction(input: {
   const ip = await clientIp();
   if (!(await isWithinLimit(otpVerifyLimiter, `reset-verify-ip:${ip}`))) {
     return { ok: false, error: 'Too many attempts. Please try again in a few minutes.' };
+  }
+  // Per-email daily cap: the DB lock resets on every resend, so without this one
+  // account could take ~4,300 guesses a day (security audit 03/12/2026).
+  if (!(await isWithinLimit(codeGuessDailyLimiter, `reset:${email.toLowerCase()}`))) {
+    return { ok: false, error: 'Too many attempts today. Please try again tomorrow.' };
   }
   try {
     const result = await verifyAndResetPassword(email, normalizeResetRole(input.role), code, newPassword);

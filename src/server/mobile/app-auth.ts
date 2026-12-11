@@ -4,6 +4,9 @@ import { authLimiter, checkRateLimit, refreshLimiter } from "@/lib/rate-limit";
 import { requestPasswordResetAction, resetPasswordAction } from "@/server/actions/auth-actions";
 import { sendOtpAction, verifyOtpAction } from "@/server/actions/otp-actions";
 import { revokeRefreshSession } from "@/server/auth";
+import { dbRefreshSessionUserId } from "@/server/db-users";
+import { revokeDeviceToken } from "@/server/push/device-tokens";
+import { isUserPostgresConfigured } from "@/server/user-postgres";
 import { loginAccountKey, loginGate, shouldCountLoginFailure } from "@/server/auth-login-gate";
 import { ACCESS_TOKEN_TTL_SECONDS } from "@/server/auth-jwt";
 import { badRequest, parseJsonBody } from "@/server/http";
@@ -148,7 +151,20 @@ async function refresh(body: Body): Promise<Response> {
 }
 
 async function logout(body: Body): Promise<Response> {
-  await revokeRefreshSession(str(body, "refreshToken") || null);
+  const refreshToken = str(body, "refreshToken") || null;
+  const pushToken = str(body, "pushToken");
+  // N6 (security review 08/12/2026): drop this phone's push token so the next
+  // person on it doesn't get the old student's notifications. Only for the
+  // genuine owner of the refresh token; best effort, sign-out goes on anyway.
+  if (refreshToken && pushToken && isUserPostgresConfigured()) {
+    try {
+      const userId = await dbRefreshSessionUserId(refreshToken);
+      if (userId) await revokeDeviceToken(pushToken, userId);
+    } catch (error) {
+      console.error("[mobile-auth] push token revoke failed", error instanceof Error ? error.message : error);
+    }
+  }
+  await revokeRefreshSession(refreshToken);
   return NextResponse.json({ ok: true });
 }
 

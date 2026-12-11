@@ -131,10 +131,28 @@ function createLimiter(
     prefix,
     ephemeralCache,
   });
+  // Security audit 03/12/2026: on an Upstash error (or its 5 s timeout, which
+  // @upstash/ratelimit reports as success) a fail-open limiter used to let EVERY
+  // request through: AI, voice, email sends, checkout. Now it falls back to a
+  // per-server memory window with the same budget, so real users still pass and
+  // one abuser is still capped. A fail-closed limiter treats a timeout as an
+  // error, so credential guessing is never let through by a slow Redis.
+  const fallback = createMemoryLimiter(limit, windowMs, options);
   return {
     failClosed: Boolean(options.failClosed),
     max: limit,
-    limit: (identifier) => upstash.limit(identifier),
+    limit: async (identifier) => {
+      try {
+        const result = await upstash.limit(identifier);
+        if (result.reason !== "timeout") return result;
+        if (options.failClosed) throw new Error(`[rate-limit] ${prefix} timed out`);
+      } catch (error) {
+        if (options.failClosed) throw error;
+        console.error(`[rate-limit] ${prefix} backend failed; using the per-server fallback window`, error);
+      }
+      metric("origin.rate_limit.degraded", { reason: "memory_fallback" });
+      return fallback.limit(identifier);
+    },
     remaining: async (identifier) => (await upstash.getRemaining(identifier)).remaining,
     // NOT upstash.resetUsedTokens: in @upstash/ratelimit 2.0.8 that runs a Lua
     // `SCAN ... MATCH <prefix>:<identifier>:*` over the WHOLE keyspace (blocking
@@ -188,6 +206,22 @@ export const emailSendLimiter = createLimiter(6, "rl:email-send", "10 m"); // pe
 export const emailSendIpLimiter = createLimiter(60, "rl:email-send-ip", "10 m"); // per IP (classroom-friendly)
 export const otpVerifyEmailLimiter = createLimiter(10, "rl:otp-verify-email", "10 m", { failClosed: true }); // per email (brute-force guard)
 export const otpVerifyLimiter = createLimiter(100, "rl:otp-verify", "10 m", { failClosed: true }); // per IP (loose backstop)
+// Daily per-email cap on guessing any emailed code (signup/login OTP, password
+// reset, CBT teacher login). Security audit 03/12/2026: the 10-minute windows and
+// per-code counters reset on resend, so one account could take ~1,400–4,300
+// guesses a day (≈4–12 % takeover odds a month). 20 a day keeps a real user who
+// mistypes a few times safe and puts guessing below 0.1 % a month.
+// Not fail-closed (decision 08/12/2026): when Upstash is down it falls back to the
+// per-server window, so code login keeps working; each code still dies after 5
+// wrong guesses in Postgres (otp-store MAX_OTP_GUESSES).
+export const codeGuessDailyLimiter = createLimiter(20, "rl:code-guess-day", "24 h");
+// OGCode "live practicing" presence actions (heartbeats + list counts), per user.
+// A normal user with a list tab and a question tab makes ~5 calls a minute.
+// Security audit 03/12/2026: before this a script could drive ~1,000 Redis
+// commands a second through these actions.
+export const ogcodePresenceLimiter = createLimiter(20, "rl:ogcode-presence", "60 s");
+// To-do task create/edit, per user (security audit 03/12/2026; see src/server/task-limits.ts).
+export const taskWriteLimiter = createLimiter(30, "rl:task-write", "60 s");
 
 // Token-refresh flood guard. Generous on purpose: a single client can burst
 // refreshes across tabs, and CGNAT pools share one Vercel-resolved IP, so this
@@ -198,6 +232,13 @@ export const refreshLimiter = createLimiter(120, "rl:refresh", "60 s");
 export const aiLimiter = createLimiter(10, "rl:ai");
 
 export const voiceLimiter = createLimiter(5, "rl:voice");
+// Per-turn voice and other Gemini-backed origin-ai routes (transcribe, speak,
+// voice respond/stream/turn, speak-summary). Security audit 03/12/2026: these ran
+// on the 240/min general limit; a voice conversation needs ~3 calls per turn.
+export const voiceTurnLimiter = createLimiter(40, "rl:voice-turn");
+// GET /api/origin-ai/session: each new browser session id makes origin-ai
+// write rows, so it gets its own small budget (security audit 03/12/2026).
+export const aiSessionReadLimiter = createLimiter(30, "rl:ai-session-read", "60 s");
 
 export const submitLimiter = createLimiter(20, "rl:submit");
 
@@ -270,7 +311,8 @@ export const cbtJoinFailureLimiter = createLimiter(30, "rl:cbt-join-fail", "1 h"
 // Identity recovery: reclaiming an idle attempt by name, and the probe that
 // offers it. Bounded so names can't be enumerated cheaply.
 export const cbtReclaimLimiter = createLimiter(20, "rl:cbt-reclaim", "15 m");
-export const cbtResumeLimiter = createLimiter(10, "rl:cbt-resume", "15 m");
+// Keyed by IP + room since 03/12/2026, so a whole lab behind one IP shares it.
+export const cbtResumeLimiter = createLimiter(30, "rl:cbt-resume", "15 m");
 export const cbtAutosaveLimiter = createLimiter(60, "rl:cbt-autosave", "60 s");
 export const cbtExportLimiter = createLimiter(6, "rl:cbt-export", "1 h");
 // Report cards. The student's CBT ID is the credential, so the FAILURE limiter

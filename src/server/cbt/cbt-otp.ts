@@ -55,11 +55,19 @@ export async function issueCbtOtp(email: string): Promise<{ sent: boolean; devCo
   // non-production AND missing SMTP so it can NEVER leak in a real deployment.
   const devSurface = process.env.NODE_ENV !== "production" && !process.env.SMTP_HOST;
 
-  const existing = await pool().query<{ last_sent_at: string | null }>(
-    "SELECT last_sent_at FROM cbt.login_otps WHERE email = $1",
+  const existing = await pool().query<{ last_sent_at: string | null; attempts: number; expires_at: string }>(
+    "SELECT last_sent_at, attempts, expires_at FROM cbt.login_otps WHERE email = $1",
     [to],
   );
   const lastSent = existing.rows[0]?.last_sent_at;
+  // Security audit 03/12/2026: a resend used to set attempts = 0, so every
+  // resend bought 5 fresh guesses. A code locked by 5 wrong guesses now stays
+  // locked (no new code is sent) until it expires, and a resend of a live code
+  // keeps its failure count.
+  const current = existing.rows[0];
+  if (current && current.attempts >= MAX_ATTEMPTS && new Date(current.expires_at).getTime() > Date.now()) {
+    return { sent: false };
+  }
   // In dev-surface mode skip the cooldown so a fresh code is always minted and
   // returned — otherwise the returned code could mismatch the stored one.
   if (!devSurface && lastSent && Date.now() - new Date(lastSent).getTime() < RESEND_COOLDOWN_MS) {
@@ -76,7 +84,7 @@ export async function issueCbtOtp(email: string): Promise<{ sent: boolean; devCo
      ON CONFLICT (email) DO UPDATE SET
        code_hash = EXCLUDED.code_hash,
        expires_at = EXCLUDED.expires_at,
-       attempts = 0,
+       attempts = CASE WHEN cbt.login_otps.expires_at > NOW() THEN cbt.login_otps.attempts ELSE 0 END,
        last_sent_at = NOW(),
        verified_at = NULL`,
     [to, codeHash, expiresAt],
@@ -114,7 +122,7 @@ export async function verifyCbtOtp(email: string, code: string): Promise<CbtOtpV
       return "expired";
     }
     if (row.attempts >= MAX_ATTEMPTS) {
-      await client.query("DELETE FROM cbt.login_otps WHERE email = $1", [to]);
+      // Kept (not deleted) until it expires, so a resend can't mint a fresh code.
       await client.query("COMMIT");
       return "locked";
     }

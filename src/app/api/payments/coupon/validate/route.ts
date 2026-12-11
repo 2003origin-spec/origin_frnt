@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { requireFeatureEnabled } from "@/lib/feature-flags";
 import {
+  checkFailureBudget,
   checkRateLimit,
   paymentsCouponFailureLimiter,
   paymentsCouponLimiter,
@@ -44,6 +45,14 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return teacherJson({ detail: parsed.error.message }, { status: 400 });
     }
+
+    // Read the failure budget BEFORE checking the code: charging it only after
+    // a miss left an oracle (a right code still answered 200 once locked out;
+    // code review 08/12/2026).
+    const failureBudget = await checkFailureBudget([
+      { limiter: paymentsCouponFailureLimiter, identifier: `user:${ctx.userId}:ip:${callerIp(request)}` },
+    ]);
+    if (failureBudget) return failureBudget;
 
     // Resolve the amount from the same authoritative pricing path as checkout,
     // deliberately omitting couponCode so this endpoint can never reserve one.

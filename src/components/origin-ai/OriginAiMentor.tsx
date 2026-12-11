@@ -32,6 +32,7 @@ import dynamic from 'next/dynamic';
 import OriMascotStatic from '@/features/mascot/OriMascotStatic';
 import { useMentorMascotState } from '@/features/mascot/useMentorMascotState';
 import type { MascotState } from '@/features/mascot/mascot-state';
+import { ORI_MESSAGE_MAX_LENGTH } from '@/lib/origin-ai-limits';
 
 // Live 3D mascot (WebGL) — client-only; procedural body + PNG fallback handle SSR/no-WebGL.
 const OriMascot = dynamic(() => import('@/features/mascot/OriMascot'), { ssr: false });
@@ -750,6 +751,7 @@ export default function OriginAiMentor({
                   <TooltipTrigger asChild>
                     <textarea
                       ref={composerRef}
+                      maxLength={ORI_MESSAGE_MAX_LENGTH}
                       value={message}
                       onChange={(event) => setMessage(event.target.value)}
                       onKeyDown={(event) => {
@@ -994,6 +996,7 @@ export default function OriginAiMentor({
                     <TooltipTrigger asChild>
                       <textarea
                         ref={composerRef}
+                        maxLength={ORI_MESSAGE_MAX_LENGTH}
                         value={message}
                         onChange={(event) => setMessage(event.target.value)}
                         onKeyDown={(event) => {

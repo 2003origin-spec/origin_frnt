@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useVisibleInterval } from '@/hooks/useVisibleInterval';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -893,44 +894,36 @@ export default function OGCodeList({
     // (~12s). Degrades silently to no badges when Redis/Upstash is absent.
     const [liveCounts, setLiveCounts] = useState<Record<string, number>>({});
     const visibleIdsKey = filteredQuestions.map((q) => q.id).join(',');
+    // Security audit 03/12/2026: this polled up to 100 Redis counters every 12 s per
+    // tab, hidden tabs too (~8 commands/s per tab). Now: first 40 cards, every 45 s,
+    // visible tabs only.
     useEffect(() => {
-        const ids = visibleIdsKey ? visibleIdsKey.split(',') : [];
-        if (!ids.length) {
-            setLiveCounts({});
-            return;
-        }
-        let active = true;
-        const poll = async () => {
-            try {
-                const counts = await ogcodePresenceCountsAction(ids.slice(0, 100));
-                if (active) setLiveCounts(counts);
-            } catch {
-                // Ambient; ignore.
-            }
-        };
-        void poll();
-        const interval = setInterval(poll, 12_000);
-        return () => { active = false; clearInterval(interval); };
+        if (!visibleIdsKey) setLiveCounts({});
     }, [visibleIdsKey]);
+    const pollLiveCounts = useCallback(() => {
+        const ids = visibleIdsKey ? visibleIdsKey.split(',') : [];
+        if (!ids.length) return;
+        ogcodePresenceCountsAction(ids.slice(0, 40))
+            .then((counts) => setLiveCounts(counts))
+            .catch(() => {
+                // Ambient; ignore.
+            });
+    }, [visibleIdsKey]);
+    useVisibleInterval(pollLiveCounts, 45_000, Boolean(visibleIdsKey), visibleIdsKey);
 
     // §12 Presence heartbeat for the OGCode main page: marks this viewer present
     // (even when just browsing, not solving) and reads the total live candidates
     // across all OGCode screens.
     const [liveTotal, setLiveTotal] = useState(0);
-    useEffect(() => {
-        let active = true;
-        const beat = async () => {
-            try {
-                const { liveTotal: total } = await ogcodeScreenHeartbeatAction();
-                if (active) setLiveTotal(total);
-            } catch {
+    // Visible tabs only, every 30 s (presence window is 40 s).
+    const screenBeat = useCallback(() => {
+        ogcodeScreenHeartbeatAction()
+            .then(({ liveTotal: total }) => setLiveTotal(total))
+            .catch(() => {
                 // Ambient; ignore.
-            }
-        };
-        void beat();
-        const interval = setInterval(beat, 20_000);
-        return () => { active = false; clearInterval(interval); };
+            });
     }, []);
+    useVisibleInterval(screenBeat, 30_000);
 
     // §10 Like/unlike from a card — optimistic live count update on the card,
     // reconciled with the server's authoritative count, reverted on failure.

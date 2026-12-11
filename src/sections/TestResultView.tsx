@@ -91,7 +91,17 @@ export default function TestResultView({
     }
 
     let cancelled = false;
+    // Security audit 03/12/2026: an analysis that never finishes used to be
+    // polled every 3 s for as long as the tab stayed open. Now every 5 s, only
+    // while visible, and at most 60 times (5 minutes of visible time).
+    let polls = 0;
     const poll = async () => {
+      if (document.hidden) return;
+      if (polls >= 60) {
+        window.clearInterval(interval);
+        return;
+      }
+      polls += 1;
       try {
         const next = await apiCall(`/assessments/results/${result.id}/analysis/`);
         if (!cancelled) {
@@ -102,7 +112,7 @@ export default function TestResultView({
       }
     };
 
-    const interval = window.setInterval(poll, 3000);
+    const interval = window.setInterval(poll, 5000);
     void poll();
     return () => {
       cancelled = true;

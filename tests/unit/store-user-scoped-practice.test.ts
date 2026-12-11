@@ -15,6 +15,9 @@ import { readStoreAsync } from "../../src/server/store";
 import { authedRequest, installFakeUserPool, userRow, writesOf } from "./_scoped-store-fakes";
 
 process.env.TEACHER_LAUNCH_OGCODE_SCORING_V2 = "0";
+// Premium gating has its own tests (security-audit-03-12); this file is about
+// which rows submit loads and writes, so the free-pool lock stays out of it.
+process.env.TEACHER_LAUNCH_PREMIUM_SUBSCRIPTIONS = "0";
 
 const USER = "user_scoped_practice_a";
 const QUESTION = "ogq_scoped_practice_1";

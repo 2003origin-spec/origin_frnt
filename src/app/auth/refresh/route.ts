@@ -36,10 +36,11 @@ function withClearedAuthCookies(response: NextResponse): NextResponse {
   return response;
 }
 
-function redirectToAuth(request: NextRequest, requestId: string, next: string): NextResponse {
+function redirectToAuth(request: NextRequest, requestId: string, next: string, clearCookies = true): NextResponse {
   const url = new URL("/auth", request.url);
   url.searchParams.set("next", next);
-  return withResponseHeaders(withClearedAuthCookies(NextResponse.redirect(url)), requestId);
+  const response = NextResponse.redirect(url);
+  return withResponseHeaders(clearCookies ? withClearedAuthCookies(response) : response, requestId);
 }
 
 function authServiceUnavailable(requestId: string): NextResponse {
@@ -58,7 +59,10 @@ export async function GET(request: NextRequest) {
   const refreshToken = request.cookies.get(REFRESH_COOKIE_NAME)?.value;
 
   if (!refreshToken) {
-    return redirectToAuth(request, requestId, next);
+    // The refresh cookie is SameSite=Strict, so a link from another site
+    // arrives without it. Clearing cookies here let any site log a user out
+    // (security review 08/12/2026, N8). Nothing to refresh: just go to /auth.
+    return redirectToAuth(request, requestId, next, false);
   }
 
   let tokens: Awaited<ReturnType<typeof refreshAccessToken>>;

@@ -33,7 +33,11 @@ function jsonBytes(value: unknown): number {
 
 function coerceRev(rev: unknown): number | null {
   const n = Number(rev);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const whole = Math.floor(n);
+  // The drain stores rev in a Postgres BIGINT; a huge rev (1e19) overflowed it
+  // and failed the drain for the whole contest (security review 08/12/2026, N4).
+  return Number.isSafeInteger(whole) ? whole : null;
 }
 
 /**

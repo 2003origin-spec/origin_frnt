@@ -61,8 +61,9 @@ async function studyModeForUser(user: StoredUser) {
   return renderStudyModeKey(user);
 }
 
-import { aiLimiter, voiceLimiter, generalLimiter, checkRateLimit } from "@/lib/rate-limit";
+import { aiLimiter, aiSessionReadLimiter, voiceLimiter, voiceTurnLimiter, generalLimiter, checkRateLimit } from "@/lib/rate-limit";
 import { readRequiredServiceToken, ServiceAuthConfigurationError } from "@/server/service-auth";
+import { ORI_MESSAGE_MAX_LENGTH } from "@/lib/origin-ai-limits";
 import { mintOriginAiWsTicket } from "@/server/origin-ai-ws-ticket";
 import { buildOriginAiServiceHeaders } from "@/server/origin-ai-proxy-headers";
 import { getAuthContext, getAuthenticatedUser } from "@/server/authz";
@@ -105,6 +106,17 @@ const visibleQuestionSchema = z.object({
   isSolved: z.boolean().optional(),
 });
 
+// Size caps on paid AI input (security audit 03/12/2026: none existed, so one
+// request could carry megabytes of text or tens of minutes of audio).
+const MAX_AI_TEXT = ORI_MESSAGE_MAX_LENGTH;
+const MAX_SPEAK_TEXT = 3_000;
+// ~2 MB of audio as base64 (about a minute of speech at normal bitrates).
+const MAX_AUDIO_BASE64 = 2_800_000;
+// Text the student didn't type (a highlighted passage, live-call transcripts)
+// is cut to the cap rather than refused: a long selection must still get an
+// answer (code review 08/12/2026).
+const clampedText = (max: number) => z.string().transform((value) => value.slice(0, max));
+
 const pageContextSchema = z.object({
   pathname: z.string().optional(),
   pageKind: z.string().optional(),
@@ -130,9 +142,9 @@ const pageContextSchema = z.object({
 });
 
 const messageBodySchema = z.object({
-  message: z.string().trim().min(1),
+  message: z.string().trim().min(1).max(MAX_AI_TEXT),
   pageContext: pageContextSchema.optional(),
-  highlightedText: z.string().nullable().optional(),
+  highlightedText: clampedText(MAX_AI_TEXT * 2).nullable().optional(),
   threadId: z.string().trim().min(1).nullable().optional(),
   // false = text only: the native app's chat never plays the per-sentence speech.
   speech: z.boolean().optional(),
@@ -161,8 +173,8 @@ const voiceBootstrapBodySchema = z.object({
 });
 
 const voiceTurnBodySchema = z.object({
-  userTranscript: z.string().trim().min(1),
-  assistantTranscript: z.string().trim().min(1),
+  userTranscript: z.string().trim().min(1).pipe(clampedText(MAX_AI_TEXT)),
+  assistantTranscript: z.string().trim().min(1).pipe(clampedText(MAX_AI_TEXT * 2)),
   liveSessionId: z.string().trim().nullable().optional(),
   responseId: z.string().trim().nullable().optional(),
   model: z.string().trim().nullable().optional(),
@@ -177,15 +189,15 @@ const voiceTurnBodySchema = z.object({
 });
 
 const voiceRespondBodySchema = z.object({
-  audioData: z.string().trim().min(1),
+  audioData: z.string().trim().min(1).max(MAX_AUDIO_BASE64),
   mimeType: z.string().trim().min(1),
   voiceName: z.string().trim().nullable().optional(),
   pageContext: pageContextSchema.optional(),
-  highlightedText: z.string().nullable().optional(),
+  highlightedText: clampedText(MAX_AI_TEXT * 2).nullable().optional(),
 });
 
 const voiceSpeakBodySchema = z.object({
-  text: z.string().trim().min(1),
+  text: z.string().trim().min(1).max(MAX_SPEAK_TEXT),
   voiceName: z.string().trim().nullable().optional(),
 });
 
@@ -705,7 +717,13 @@ async function handleGET(request: NextRequest, context: RouteContext) {
   if (knownRoute) prefetchProxyUser(request);
   const gateRefusal = await gatesThenRateLimit(
     [requireAiFeature(request, featureForAiRequest(request, slug)), enforceOriginAiPremium(request)],
-    knownRoute ? () => checkRateLimit(generalLimiter, userIdentifier(request)) : null,
+    knownRoute
+      ? () =>
+          checkRateLimit(
+            slug.length === 1 && slug[0] === "session" ? aiSessionReadLimiter : generalLimiter,
+            userIdentifier(request),
+          )
+      : null,
   );
   if (gateRefusal) return gateRefusal;
 
@@ -862,7 +880,7 @@ async function handleGET(request: NextRequest, context: RouteContext) {
     }
     const proxyResp = await proxyToMicroservice(
       "GET",
-      `/api/v1/chat/session?browserSessionId=${encodeURIComponent(request.headers.get("X-Origin-AI-Session-Id") || "")}&pageKind=${encodeURIComponent(parsedQuery.data.pageKind || "unknown")}${parsedQuery.data.questionId ? `&questionId=${encodeURIComponent(parsedQuery.data.questionId)}` : ""}${parsedQuery.data.questionAttempted ? `&questionAttempted=${parsedQuery.data.questionAttempted}` : ""}${parsedQuery.data.questionSolved ? `&questionSolved=${parsedQuery.data.questionSolved}` : ""}`,
+      `/api/v1/chat/session?browserSessionId=${encodeURIComponent((request.headers.get("X-Origin-AI-Session-Id") || "").slice(0, 128))}&pageKind=${encodeURIComponent(parsedQuery.data.pageKind || "unknown")}${parsedQuery.data.questionId ? `&questionId=${encodeURIComponent(parsedQuery.data.questionId)}` : ""}${parsedQuery.data.questionAttempted ? `&questionAttempted=${parsedQuery.data.questionAttempted}` : ""}${parsedQuery.data.questionSolved ? `&questionSolved=${parsedQuery.data.questionSolved}` : ""}`,
       null,
       request,
       proxyUser,
@@ -904,8 +922,26 @@ async function handlePOST(request: NextRequest, context: RouteContext) {
   const uid = userIdentifier(request);
 
   const isVoiceSessionStart = slug.length === 2 && slug[0] === "voice" && (slug[1] === "bootstrap" || slug[1] === "ws-ticket");
-  const isMessage = slug.length === 2 && slug[0] === "session" && slug[1] === "message";
-  const limiter = isMessage ? aiLimiter : isVoiceSessionStart ? voiceLimiter : generalLimiter;
+  // Security audit 03/12/2026: only session/message used the AI limit; every other
+  // Gemini-backed route ran at the 240/min general limit.
+  const route = slug.join("/");
+  const isAiText = ["session/message", "session/stream", "doubt-solver/stream", "image-solve"].includes(route);
+  const isAiVoiceTurn = [
+    "transcribe",
+    "voice/respond",
+    "voice/speak",
+    "voice/stream",
+    "voice/turn",
+    "voice/romanize",
+    "doubt-solver/speak-summary",
+  ].includes(route);
+  const limiter = isAiText
+    ? aiLimiter
+    : isVoiceSessionStart
+      ? voiceLimiter
+      : isAiVoiceTurn
+        ? voiceTurnLimiter
+        : generalLimiter;
 
   // Same order as before (AI toggle, premium, then rate limit); see GET.
   prefetchProxyUser(request);

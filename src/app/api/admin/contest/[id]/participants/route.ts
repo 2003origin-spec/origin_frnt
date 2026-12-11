@@ -32,11 +32,9 @@ import { createPresignedR2PutUrl } from "@/server/media-storage";
 import { recordAuditEvent } from "@/server/workspaces/audit";
 
 import { handleTeacherError, teacherJson } from "@/app/api/teacher/_utils";
+import { csvCell } from "@/server/payments/ledger-query";
 
-function csvCell(v: unknown): string {
-  const s = v == null ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+// Shared escaper: also neutralises =, +, -, @ formula starts (security audit 03/12/2026).
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

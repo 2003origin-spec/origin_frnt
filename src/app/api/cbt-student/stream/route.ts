@@ -7,7 +7,7 @@
 import type { NextRequest } from "next/server";
 
 import { readCbtRoomEvents } from "@/server/cbt/cbt-redis";
-import { streamStartCursor } from "@/server/redis-streams";
+import { acquireStreamSlot, releaseStreamSlot, streamStartCursor, tooManyStreamsResponse } from "@/server/redis-streams";
 import { resolveParticipantFromToken } from "@/server/cbt/cbt-rooms-service";
 import { CBT_PARTICIPANT_COOKIE } from "@/lib/cbt/participant-token";
 
@@ -28,6 +28,12 @@ export async function GET(request: NextRequest) {
 
   const roomId = resolved.room.id;
   const participantId = resolved.participant.id;
+  // At most 2 open streams per student (a second tab, or the reconnect that
+  // overlaps the old one). Security audit 03/12/2026.
+  const slotKey = `cbt-student:${participantId}`;
+  const slot = await acquireStreamSlot(slotKey, 2);
+  if (!slot) return tooManyStreamsResponse();
+
   const initialCursor = streamStartCursor(request.headers.get("last-event-id"));
   const signal = request.signal;
 
@@ -55,8 +61,11 @@ export async function GET(request: NextRequest) {
         controller.enqueue(encodeSse(cursor, "test_ended", { type: "test_ended", replay: true }));
       }
       try {
-        while (!signal.aborted) {
-          const events = await readCbtRoomEvents(roomId, cursor, { count: 50, blockMs: 20_000, signal });
+        // End cleanly before maxDuration (60 s) so `finally` frees the stream
+          // slot; EventSource reconnects by itself after a normal close.
+          const deadline = Date.now() + 50_000;
+          while (!signal.aborted && Date.now() < deadline) {
+          const events = await readCbtRoomEvents(roomId, cursor, { count: 50, blockMs: Math.max(1_000, Math.min(20_000, deadline - Date.now())), signal });
 
           if (Date.now() - lastCheck > 15_000) {
             const still = await resolveParticipantFromToken(token);
@@ -89,6 +98,7 @@ export async function GET(request: NextRequest) {
       } catch (error) {
         if (!signal.aborted) controller.error(error);
       } finally {
+        void releaseStreamSlot(slotKey, slot);
         try {
           controller.close();
         } catch {

@@ -1,5 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
+import { useVisibleInterval } from '@/hooks/useVisibleInterval';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -460,21 +461,17 @@ export default function OGCodeWorkspace({ questionId, onBack, onRefreshUser, set
 
     // §12 Live Practicing — heartbeat while the question is open; show the count.
     const [liveCount, setLiveCount] = useState(0);
-    useEffect(() => {
-        if (!question?.id) return;
-        let active = true;
-        const beat = async () => {
-            try {
-                const res = await ogcodePresenceHeartbeatAction(String(question.id));
-                if (active) setLiveCount(res.count);
-            } catch {
+    // Visible tabs only, every 30 s (presence window is 40 s). Security audit 03/12/2026.
+    const questionIdForBeat = question?.id ? String(question.id) : '';
+    const presenceBeat = useCallback(() => {
+        if (!questionIdForBeat) return;
+        ogcodePresenceHeartbeatAction(questionIdForBeat)
+            .then((res) => setLiveCount(res.count))
+            .catch(() => {
                 // Presence is ambient; ignore failures.
-            }
-        };
-        void beat();
-        const interval = setInterval(beat, 15_000);
-        return () => { active = false; clearInterval(interval); };
-    }, [question?.id]);
+            });
+    }, [questionIdForBeat]);
+    useVisibleInterval(presenceBeat, 30_000, Boolean(questionIdForBeat), questionIdForBeat);
 
     // §13 Friend Challenge — mutual-follow share-sheet.
     const [challengeOpen, setChallengeOpen] = useState(false);

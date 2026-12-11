@@ -16,7 +16,18 @@ const LONG_LITERAL = /\d{13,}/;
 const BIG_EXPONENT = /\*\*\s*\(?\s*[+-]?\d{3,}/;
 const SAFE_EXPRESSION = /^[0-9a-zA-Z_+\-*/^().=,\s]+$/;
 
-export type SymbolicGuardReason = "input_too_long" | "literal_too_long" | "nesting_too_deep" | "exponent_too_large";
+export type SymbolicGuardReason =
+  | "input_too_long"
+  | "literal_too_long"
+  | "nesting_too_deep"
+  | "exponent_too_large"
+  | "unsupported_characters";
+
+// Mirror of the grader's _ATTRIBUTE_ACCESS rule (security audit 03/12/2026): sympy's
+// parser ends in Python eval(), so `sqrt.__globals__...` was code, not maths.
+// Maths never needs a dot before a name or a double underscore; decimals
+// ("2.5", ".5", "5.") are unaffected.
+const ATTRIBUTE_ACCESS = /\.\s*[A-Za-z_]/;
 
 /** Python `symbolic_precheck` on already-normalised text (`^` is `**`); null when it passes. */
 export function symbolicPrecheck(text: string): SymbolicGuardReason | null {
@@ -124,6 +135,7 @@ function toComparableExpression(raw: string, spec: SymbolicSpecLike): string {
 export function symbolicGuardReason(raw: string | null | undefined, spec: SymbolicSpecLike): SymbolicGuardReason | null {
   const comparable = toComparableExpression(String(raw ?? ""), spec);
   if (!SAFE_EXPRESSION.test(comparable)) return null;
+  if (comparable.includes("__") || ATTRIBUTE_ACCESS.test(comparable)) return "unsupported_characters";
   return symbolicPrecheck(comparable);
 }
 

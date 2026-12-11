@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { xreadRoomEvents } from "@/server/rooms-pubsub";
-import { streamStartCursor } from "@/server/redis-streams";
+import { acquireStreamSlot, releaseStreamSlot, streamStartCursor, tooManyStreamsResponse } from "@/server/redis-streams";
 import { requireRoomMembership } from "@/server/study-rooms";
 import {
   getRoomId,
@@ -23,6 +23,11 @@ export async function GET(request: NextRequest, context: IdRouteContext) {
     const roomId = await getRoomId(context);
     await requireRoomMembership(roomId, user.id);
 
+    // At most 3 open streams per user per room (security audit 03/12/2026).
+    const slotKey = `study-room:${user.id}:${roomId}`;
+    const slot = await acquireStreamSlot(slotKey, 3);
+    if (!slot) return tooManyStreamsResponse();
+
     const initialCursor = streamStartCursor(request.headers.get("last-event-id"));
     const signal = request.signal;
 
@@ -35,10 +40,13 @@ export async function GET(request: NextRequest, context: IdRouteContext) {
         controller.enqueue(encoder.encode(": connected\n\n"));
 
         try {
-          while (!signal.aborted) {
+          // End cleanly before maxDuration (60 s) so `finally` frees the stream
+          // slot; EventSource reconnects by itself after a normal close.
+          const deadline = Date.now() + 50_000;
+          while (!signal.aborted && Date.now() < deadline) {
             const events = await xreadRoomEvents(roomId, cursor, {
               count: 50,
-              blockMs: 20_000,
+              blockMs: Math.max(1_000, Math.min(20_000, deadline - Date.now())),
               signal,
             });
 
@@ -74,6 +82,7 @@ export async function GET(request: NextRequest, context: IdRouteContext) {
             controller.error(error);
           }
         } finally {
+          void releaseStreamSlot(slotKey, slot);
           try {
             controller.close();
           } catch {
