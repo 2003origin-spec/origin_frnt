@@ -170,8 +170,29 @@ export async function verifyOtp(
     `SELECT 1 FROM app.otps WHERE id = $1 AND data->>'otp' = $2 LIMIT 1`,
     [key, otp],
   );
-  return (existing.rowCount ?? 0) > 0 ? "expired" : "invalid";
+  if ((existing.rowCount ?? 0) > 0) return "expired";
+
+  // A wrong guess counts against this code, and the code dies after
+  // MAX_OTP_GUESSES (security audit 03/12/2026: before this a code could be
+  // guessed 10 times per 10 minutes for its whole life, and a resend reuses it).
+  // Verified codes are left alone so wrong guesses can't undo someone's signup.
+  const counted = await pool().query<{ attempts: number }>(
+    `UPDATE app.otps
+        SET data = jsonb_set(data, '{attempts}', to_jsonb(COALESCE((data->>'attempts')::int, 0) + 1)),
+            updated_at = NOW()
+      WHERE id = $1 AND COALESCE(data->>'verified', 'false') <> 'true'
+      RETURNING (data->>'attempts')::int AS attempts`,
+    [key],
+  );
+  const attempts = counted.rows[0]?.attempts ?? 0;
+  if (attempts >= MAX_OTP_GUESSES) {
+    await pool().query(`DELETE FROM app.otps WHERE id = $1 AND COALESCE(data->>'verified', 'false') <> 'true'`, [key]);
+  }
+  return "invalid";
 }
+
+/** Wrong guesses one emailed code survives before it is thrown away. */
+export const MAX_OTP_GUESSES = 5;
 
 /** Whether this email holds a verified, still-live code (registration gate). */
 export async function isEmailVerified(email: string): Promise<boolean> {

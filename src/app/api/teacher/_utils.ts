@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AuthzError, authzErrorResponse } from "@/server/authz";
 import { isAuthServiceUnavailableError } from "@/server/auth-errors";
 import { FeatureDisabledError } from "@/lib/feature-flags";
+import { isInternalSystemError } from "@/server/internal-error";
 
 export type WorkspaceIdRouteContext = {
   params: Promise<{ workspaceId: string }>;
@@ -26,6 +27,10 @@ export function handleTeacherError(error: unknown): NextResponse {
   // generic 400 below (clients would otherwise treat an outage as a bad request).
   if (error instanceof AuthzError || isAuthServiceUnavailableError(error)) {
     return authzErrorResponse(error) as NextResponse;
+  }
+  if (isInternalSystemError(error)) {
+    console.error("[teacher api] internal error", error);
+    return NextResponse.json({ detail: "Something went wrong. Please try again." }, { status: 500 });
   }
   if (error instanceof Error) {
     const status = (error as { status?: number }).status ?? 400;

@@ -8,6 +8,7 @@ import { dbCreateTask, dbDeleteTask, dbGetTasks, dbUpdateTask } from '@/server/d
 import { createId, ScopedWritePlan, withStoreAsyncScoped } from '@/server/store';
 import type { StoredTask } from '@/server/store';
 import { serializeTask } from '@/server/users';
+import { taskInputProblem, taskWriteProblem } from '@/server/task-limits';
 
 type SerializedTask = ReturnType<typeof serializeTask>;
 
@@ -60,8 +61,12 @@ export async function addTaskAction(input: {
   priority?: string;
 }): Promise<SerializedTask> {
   const userId = await requireUserId();
-  const text = input.text.trim();
+  const text = String(input.text ?? '').trim();
   if (!text || !input.due) throw new Error('text and due are required.');
+  const problem =
+    taskInputProblem({ text, due: input.due, category: input.category, priority: input.priority }) ??
+    (await taskWriteProblem(userId, { creating: true }));
+  if (problem) throw new Error(problem);
 
   if (isUserPostgresConfigured()) {
     try {
@@ -118,8 +123,10 @@ export async function toggleTaskAction(id: string, completed: boolean): Promise<
 
 export async function editTaskAction(id: string, text: string): Promise<SerializedTask> {
   const userId = await requireUserId();
-  const trimmed = text.trim();
+  const trimmed = String(text ?? '').trim();
   if (!trimmed) throw new Error('text is required.');
+  const problem = taskInputProblem({ text: trimmed }) ?? (await taskWriteProblem(userId, { creating: false }));
+  if (problem) throw new Error(problem);
 
   if (isUserPostgresConfigured()) {
     try {

@@ -4,6 +4,7 @@ import { revalidateTag, revalidatePath } from 'next/cache';
 
 import { getServerUser } from '@/lib/auth-server';
 import { isFeatureEnabled } from '@/lib/feature-flags';
+import { isWithinLimit, ogcodePresenceLimiter } from '@/lib/rate-limit';
 import { withStoreAsyncScoped, PRACTICE_SUBMIT_PERSIST_COLLECTIONS } from '@/server/store';
 import {
   submitPracticeQuestion,
@@ -35,6 +36,7 @@ import { recordOgcodeLivePeak } from '@/server/ogcode-presence-peak';
 import { createNotification } from '@/server/notifications';
 import { dbFindUserById } from '@/server/db-users';
 import { getStudentScope, subjectVisibleUnderMode } from '@/server/study-scope';
+import { userCanOpenOgcodeQuestion } from '@/server/ogcode-access';
 
 async function requireUser() {
   const user = await getServerUser();
@@ -79,6 +81,7 @@ export async function reportOgcodeQuestionAction(
  */
 export async function ogcodePresenceHeartbeatAction(questionId: string): Promise<{ count: number }> {
   const user = await requireUser();
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return { count: 0 };
   await recordOgcodePresence(user.id, questionId);
   const count = await getOgcodePresenceCount(questionId);
   // Sample the global live total into the daily-peak table (throttled, best-effort).
@@ -93,7 +96,8 @@ export async function ogcodePresenceHeartbeatAction(questionId: string): Promise
 
 /** §12 Read the live count for a single question without a heartbeat. */
 export async function ogcodePresenceCountAction(questionId: string): Promise<{ count: number }> {
-  await requireUser();
+  const user = await requireUser();
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return { count: 0 };
   return { count: await getOgcodePresenceCount(questionId) };
 }
 
@@ -104,6 +108,7 @@ export async function ogcodePresenceCountAction(questionId: string): Promise<{ c
  */
 export async function ogcodeScreenHeartbeatAction(): Promise<{ liveTotal: number }> {
   const user = await requireUser();
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return { liveTotal: 0 };
   await recordOgcodeScreenPresence(user.id);
   const liveTotal = await getOgcodeTotalLivePresence();
   try {
@@ -116,7 +121,9 @@ export async function ogcodeScreenHeartbeatAction(): Promise<{ liveTotal: number
 
 /** §12 Batch live counts for the visible list cards. */
 export async function ogcodePresenceCountsAction(questionIds: string[]): Promise<Record<string, number>> {
-  await requireUser();
+  const user = await requireUser();
+  if (!Array.isArray(questionIds)) return {};
+  if (!(await isWithinLimit(ogcodePresenceLimiter, `user:${user.id}`))) return {};
   const map = await getOgcodePresenceCounts(questionIds);
   return Object.fromEntries(map);
 }
@@ -145,6 +152,14 @@ export async function sendOgcodeChallengeAction(
   const mutual = await areMutualFollowers(user.id, toUserId);
   if (!mutual) {
     return { ok: false, error: 'not_mutual' };
+  }
+
+  // Security audit 03/12/2026: a challenge opens the question for the
+  // recipient, so the sender must be able to open it themselves. Otherwise two
+  // free accounts could challenge each other through the whole bank.
+  const challengeQuestion = await getOgcodeCatalogQuestionById(questionId, { visibility: 'ogcode' });
+  if (!challengeQuestion || !(await userCanOpenOgcodeQuestion(user, challengeQuestion))) {
+    return { ok: false, error: 'question_locked' };
   }
 
   // Study Mode: refuse to create a challenge the RECIPIENT could never open —
@@ -311,6 +326,11 @@ export async function revealOgcodeQuestionAction(
   // Contest imports are not OGCode questions: never reveal their answer here.
   const question = await getOgcodeCatalogQuestionById(questionId, { visibility: 'ogcode' });
   if (!question) {
+    return { enabled: false };
+  }
+  // Security audit 03/12/2026: the answer and explanation are only for students
+  // who may open the question (free pool / own subjects / own history).
+  if (!(await userCanOpenOgcodeQuestion(user, question))) {
     return { enabled: false };
   }
 

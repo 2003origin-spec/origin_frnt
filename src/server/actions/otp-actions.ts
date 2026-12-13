@@ -8,6 +8,7 @@ import { readStoreAsync } from '@/server/store';
 import { getActiveOtp, putOtp, verifyOtp } from '@/server/otp-store';
 import { sendEmail } from '@/server/email';
 import { renderOtpEmail } from '@/server/email/templates/otp';
+import { codeGuessGate } from '@/server/code-guess-gate';
 import {
   emailSendLimiter,
   emailSendIpLimiter,
@@ -144,11 +145,12 @@ export async function verifyOtpAction(email: string, otp: string) {
   // loose per-IP cap remains as a backstop against a single IP iterating codes
   // across many addresses.
   const ip = await clientIp();
-  const [emailOk, ipOk] = await Promise.all([
+  const [emailOk, ipOk, dayOk] = await Promise.all([
     isWithinLimit(otpVerifyEmailLimiter, `email:${normalizedEmail}`),
     isWithinLimit(otpVerifyLimiter, `ip:${ip}`),
+    codeGuessGate.canGuess('otp', normalizedEmail, ip),
   ]);
-  if (!emailOk || !ipOk) {
+  if (!emailOk || !ipOk || !dayOk) {
     return { ok: false, message: 'Too many attempts. Please try again in a few minutes.' };
   }
 
@@ -163,6 +165,7 @@ export async function verifyOtpAction(email: string, otp: string) {
     if (outcome === 'expired') {
       return { ok: false, message: 'Verification code has expired. Please request a new one.' };
     }
+    await codeGuessGate.recordWrongGuess('otp', normalizedEmail, ip);
     return { ok: false, message: 'Invalid verification code.' };
   } catch (error) {
     console.error('verifyOtpAction error:', error);

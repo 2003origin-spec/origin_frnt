@@ -8,6 +8,7 @@ import { extractAccessFingerprint, verifyRequestAccessJwt } from "@/server/auth-
 import { normalizeAuthClientKind, resolveAuthClientKind, type AuthClientKind } from "@/server/auth-client-kind";
 import { isUserPostgresConfigured } from "@/server/user-postgres";
 import { deleteOtp, isEmailVerified } from "@/server/otp-store";
+import { taskInputProblem, taskWriteProblem } from "@/server/task-limits";
 import { dbLoginUser, dbRegisterUser, dbGetTasks, dbCreateTask, dbUpdateTask, dbDeleteTask, dbFindUserByEmail, dbFindUserById, dbCreateUser, dbUpdateUser, dbCreateAuthSession, dbGetUserCount, dbGetUserCountByRole, dbMobileInUse, dbClearUserSessions } from "@/server/db-users";
 import { isIdentityBlocked } from "@/server/user-lifecycle-store";
 import { getAllowDeletedIdentityResignup } from "@/server/platform-settings";
@@ -729,6 +730,37 @@ function normalizeMobile(raw: string): string | null {
   const digits = String(raw ?? "").replace(/\D/g, "");
   const local = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
   return /^[6-9]\d{9}$/.test(local) ? local : null;
+}
+
+/**
+ * Public REST register (POST /api/users/register). Security audit 03/12/2026:
+ * this path used to skip the two gates the web form and the app apply, so anyone
+ * could create an account for an email they don't own (and the real owner later
+ * signing in with Google landed in it). Same gates as `signupAction`: the email
+ * must hold a verified code, and student signup obeys the "sign-ups open" switch.
+ */
+async function handleRestRegister(payload: UserPayload) {
+  const email = asString(payload.email)?.trim().toLowerCase();
+  if (!email) return badRequest('Must include "email" and "password".');
+  const role = asString(payload.role)?.toLowerCase() === "teacher" ? "teacher" : "student";
+  if (role === "student") {
+    try {
+      const { getLaunchSettings } = await import("@/server/launch-settings");
+      if (!(await getLaunchSettings()).allowSignup) {
+        return json({ detail: "New sign-ups are currently disabled. Please check back soon." }, { status: 403 });
+      }
+    } catch {
+      // Same as signupAction: a settings-store hiccup must not block signup.
+    }
+  }
+  if (!(await isEmailVerified(email))) {
+    return badRequest("Email verification required. Please verify your email first.");
+  }
+  const response = await handleRegister(payload);
+  if (response.status >= 200 && response.status < 300) {
+    await deleteOtp(email).catch(() => undefined);
+  }
+  return response;
 }
 
 export async function handleRegister(payload: UserPayload) {
@@ -1665,6 +1697,10 @@ async function handleTaskCreate(request: Request, payload: UserPayload) {
 
   const user = await resolveTokenToUser(request);
   if (!user) return unauthorized();
+  const problem =
+    taskInputProblem({ text, due, category: asString(payload.category), priority: asString(payload.priority) }) ??
+    (await taskWriteProblem(user.id, { creating: true }));
+  if (problem) return badRequest(problem);
 
   if (isUserPostgresConfigured()) {
     try {
@@ -1697,6 +1733,10 @@ async function handleTaskCreate(request: Request, payload: UserPayload) {
 async function handleTaskUpdate(request: Request, payload: UserPayload, taskId: string) {
   const user = await resolveTokenToUser(request);
   if (!user) return unauthorized();
+  const updateProblem =
+    taskInputProblem({ text: asString(payload.text), due: asString(payload.due) }) ??
+    (await taskWriteProblem(user.id, { creating: false }));
+  if (updateProblem) return badRequest(updateProblem);
 
   if (isUserPostgresConfigured()) {
     try {
@@ -1765,7 +1805,7 @@ export async function handleUsersRequest(method: string, slug: string[], request
     return handleLogin(withClientKind());
   }
   if (slug.length === 1 && slug[0] === "register" && method === "POST") {
-    return handleRegister(withClientKind());
+    return handleRestRegister(withClientKind());
   }
   if (slug.length === 1 && slug[0] === "google-login" && method === "POST") {
     return handleGoogleLogin(withClientKind());

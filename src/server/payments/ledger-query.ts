@@ -274,7 +274,8 @@ export const LEDGER_CSV_COLUMNS = [
 export function csvCell(value: unknown): string {
   if (value == null) return "";
   const raw = typeof value === "boolean" ? (value ? "true" : "false") : String(value);
-  const guarded = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  // A real number (e.g. a -4 score) can never be a formula; keep it numeric.
+  const guarded = typeof value !== "number" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${guarded.replace(/"/g, '""')}"`;
 }
 

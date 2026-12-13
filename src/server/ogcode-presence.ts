@@ -24,7 +24,7 @@ export const PRESENCE_WINDOW_MS = 40_000;
 /** Abandoned-set cleanup: the key self-expires this long after the last write. */
 const PRESENCE_KEY_TTL_SECONDS = 120;
 /** Defensive cap so a pathological batch read can't fan out unbounded. */
-const MAX_BATCH_QUESTIONS = 100;
+const MAX_BATCH_QUESTIONS = 40; // was 100; one call = this many Redis ZCOUNTs (security audit 03/12/2026)
 
 export function isOgcodePresenceAvailable(): boolean {
   return redis !== null;

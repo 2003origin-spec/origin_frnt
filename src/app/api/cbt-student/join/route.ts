@@ -17,6 +17,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import { cbtJoinFailureLimiter, cbtJoinLimiter, cbtReclaimLimiter, checkRateLimit } from "@/lib/rate-limit";
 import { CBT_PARTICIPANT_COOKIE, CBT_PARTICIPANT_COOKIE_OPTS } from "@/lib/cbt/participant-token";
 import { joinRoom, reclaimParticipant } from "@/server/cbt/cbt-rooms-service";
+import { toReclaimCandidateView } from "@/lib/cbt/reclaim";
 import { ROOM_CODE_LOCKED_DETAIL, withRoomCodeGuard } from "@/server/cbt/room-code-guard";
 
 import {
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
       const reclaimLimited = await checkRateLimit(cbtReclaimLimiter, ipKey);
       if (reclaimLimited) return reclaimLimited as unknown as NextResponse;
       return studentJson(
-        { code: "reclaim_available", roomId: result.roomId, candidates: result.candidates },
+        { code: "reclaim_available", roomId: result.roomId, candidates: result.candidates.map(toReclaimCandidateView) },
         { status: 409 },
       );
     }

@@ -17,6 +17,30 @@ const limiter = redis
   ? new Ratelimit({ redis, limiter: Ratelimit.fixedWindow(8, '7 d'), prefix: 'rl:demo-solve' })
   : null;
 
+// Security audit 03/12/2026: the per-IP limit alone let anyone with many IPs
+// (or a spoofable proxy) spend Gemini Pro without end. All visitors together
+// now get at most DEMO_DAILY_TOTAL real answers a day; after that, and whenever
+// Redis is missing or failing, the canned answer is returned (no AI spend).
+const DEMO_DAILY_TOTAL = Number(process.env.DEMO_SOLVE_DAILY_TOTAL ?? 300) || 300;
+const dailyLimiter = redis
+  ? new Ratelimit({ redis, limiter: Ratelimit.fixedWindow(DEMO_DAILY_TOTAL, '1 d'), prefix: 'rl:demo-solve-day' })
+  : null;
+
+/** 'ok' | 'ip' (this visitor is over) | 'closed' (no Redis, Redis error, or daily total spent). */
+async function demoAllowance(ip: string): Promise<'ok' | 'ip' | 'closed'> {
+  if (!limiter || !dailyLimiter) return 'closed';
+  try {
+    const perIp = await limiter.limit(`ip:${ip}`);
+    if ((perIp as { reason?: string }).reason === 'timeout') return 'closed';
+    if (!perIp.success) return 'ip';
+    const total = await dailyLimiter.limit('all');
+    if ((total as { reason?: string }).reason === 'timeout' || !total.success) return 'closed';
+    return 'ok';
+  } catch {
+    return 'closed';
+  }
+}
+
 const MAX_QUESTION_LEN = 500;
 
 // Profanity / PII guard (simple keyword list — expand as needed)
@@ -77,14 +101,15 @@ export async function POST(req: NextRequest) {
     req.headers.get('x-real-ip') ||
     'anonymous';
 
-  if (limiter) {
-    const { success } = await limiter.limit(`ip:${ip}`);
-    if (!success) {
-      return NextResponse.json(
-        { error: 'Weekly preview limit reached. Create a free account for unlimited solves.' },
-        { status: 429 }
-      );
-    }
+  const allowance = await demoAllowance(ip);
+  if (allowance === 'ip') {
+    return NextResponse.json(
+      { error: 'Weekly preview limit reached. Create a free account for unlimited solves.' },
+      { status: 429 }
+    );
+  }
+  if (allowance === 'closed') {
+    return NextResponse.json({ answer: FALLBACK_ANSWER });
   }
 
   // Connect to the SAME real pipeline the in-app Doubt Solver uses

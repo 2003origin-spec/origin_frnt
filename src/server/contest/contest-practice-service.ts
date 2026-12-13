@@ -9,7 +9,11 @@
  * registration (reuse isRegisteredForContest, fail-closed).
  */
 
+import { normalizeSubject } from "@/lib/entitlements";
 import { listOgcodeCatalogQuestionPage } from "@/server/ogcode-catalog";
+import { throwOgcodeQuestionLocked, userCanOpenOgcodeQuestion } from "@/server/ogcode-access";
+import { getStudentGate } from "@/server/entitlements";
+import { getStudentScope } from "@/server/study-scope";
 import type { StoredQuestion } from "@/server/store";
 import { getUserPostgresPool } from "@/server/user-postgres";
 
@@ -123,6 +127,30 @@ async function loadPracticeQuestion(contest: ContestRecord, questionId: string):
   return page.items[0] ?? null;
 }
 
+/**
+ * The OG Code access rule applied to practice (security review 08/12/2026):
+ * practice used to list question text, and grade with the right option and
+ * explanation, for any bank question in the contest's subjects, whatever the
+ * student had unlocked. Free students now see only the fixed free pool; paying
+ * students only the subjects they own (same rule as the OG Code list).
+ */
+async function practiceScopeFilter(
+  userId: string,
+  role: string | null,
+  subjects: string[],
+): Promise<{ subjects: string[]; freePoolOnly: boolean }> {
+  const gate = await getStudentGate(userId, role);
+  if (!gate.enforced) return { subjects, freePoolOnly: false };
+  if (!gate.anyPremium) return { subjects, freePoolOnly: true };
+  return {
+    subjects: subjects.filter((s) => {
+      const canonical = normalizeSubject(s);
+      return !canonical || gate.subjects.includes(canonical);
+    }),
+    freePoolOnly: false,
+  };
+}
+
 /** A practice question as the student sees it — no answer key. */
 export interface PracticeQuestion {
   id: string;
@@ -143,18 +171,21 @@ export interface PracticeQuestion {
 export async function getPracticeQuestions(
   contestId: string,
   userId: string,
-  opts: { subject?: string | null; limit?: number; offset?: number } = {},
+  opts: { subject?: string | null; limit?: number; offset?: number; role?: string | null } = {},
 ): Promise<{ items: PracticeQuestion[]; total: number }> {
   await requireRegistered(contestId, userId);
   const contest = await getContest(contestId);
   if (!contest) throw practiceError(404, "Contest not found.");
   assertPracticeOpen(contest);
 
-  const filter = practiceFilter(contest, opts.subject);
+  const baseFilter = practiceFilter(contest, opts.subject);
+  const access = await practiceScopeFilter(userId, opts.role ?? "student", baseFilter.subjects);
+  const filter = { ...baseFilter, subjects: access.subjects };
   if (filter.subjects.length === 0) return { items: [], total: 0 };
 
   const page = await listOgcodeCatalogQuestionPage({
     ...filter,
+    freePoolOnly: access.freePoolOnly,
     // Never suggest a question that sits on a not-yet-released contest paper.
     excludeIds: await unreleasedPaperQuestionIds(),
     limit: Math.min(50, Math.max(1, opts.limit ?? 20)),
@@ -205,6 +236,7 @@ export async function recordPracticeAttempt(
   userId: string,
   questionId: string,
   selectedOption: number,
+  role: string | null = "student",
 ): Promise<PracticeAttemptResult> {
   await requireRegistered(contestId, userId);
   const contest = await getContest(contestId);
@@ -217,6 +249,9 @@ export async function recordPracticeAttempt(
   }
   const question = await loadPracticeQuestion(contest, questionId);
   if (!question) throw practiceError(404, "Question not found.");
+  if (!(await userCanOpenOgcodeQuestion({ id: userId, role }, { id: question.id, subject: question.subject }))) {
+    throwOgcodeQuestionLocked(await getStudentScope(userId, role));
+  }
 
   const isCorrect = gradeMcq(question, selectedOption);
   // The OGCode question's subject can differ in CASING from the contest's

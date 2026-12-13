@@ -680,7 +680,30 @@ export async function reclaimParticipant(input: {
     throw cbtError(409, "That attempt can no longer be resumed. Please start again or use your Student ID.");
   }
 
-  return grantSession(room, match.participantId, match.studentCode);
+  // Security review 08/12/2026: whoever reclaims by name is shown the student ID
+  // (lobby badge, test header). Give the attempt a NEW ID on every name reclaim,
+  // so an ID a classmate saw this way stops working once the real student takes
+  // the attempt back (by name again).
+  const freshCode = await rotateStudentCode(room.id, match.participantId);
+  return grantSession(room, match.participantId, freshCode);
+}
+
+async function rotateStudentCode(roomId: string, participantId: string): Promise<string> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const studentCode = generateStudentCode();
+    try {
+      const res = await pool().query(
+        `UPDATE cbt.room_participants SET student_code = $3 WHERE id = $1 AND room_id = $2 RETURNING student_code`,
+        [participantId, roomId, studentCode],
+      );
+      if (!res.rows[0]) throw cbtError(404, "That attempt no longer exists.");
+      return String(res.rows[0].student_code);
+    } catch (error) {
+      // 23505: the new code collided with another student's in this room; try again.
+      if ((error as { code?: string })?.code !== "23505") throw error;
+    }
+  }
+  throw cbtError(503, "Could not issue a new student ID. Please try again.");
 }
 
 /**
@@ -724,7 +747,7 @@ export async function resumeParticipant(input: {
   const studentCode = normalizeStudentCode(input.studentCode);
   const slug = input.slug?.trim() || null;
   const res = await pool().query(
-    `SELECT p.id AS participant_id, p.student_code, p.room_id
+    `SELECT p.id AS participant_id, p.student_code, p.room_id, p.last_seen_at, p.finished_at
        FROM cbt.room_participants p
        JOIN cbt.rooms r ON r.id = p.room_id
       WHERE p.student_code = $1 AND r.code_hash = $2 AND r.status != 'closed' AND p.kicked = FALSE
@@ -735,6 +758,22 @@ export async function resumeParticipant(input: {
   );
   const row = res.rows[0];
   if (!row) return null;
+
+  // Security audit 03/12/2026: resuming bumps token_version, which throws the
+  // current device out. Before this anyone holding the ID could do that to a
+  // student who was online and mid-test. A live attempt can only be resumed
+  // once its device has been quiet for the presence window (45 s), the same
+  // rule the name-based reclaim already used. Finished attempts stay
+  // resumable so the student can still reach their confirmation screen.
+  if (!row.finished_at && row.last_seen_at) {
+    const lastSeen = new Date(row.last_seen_at as string).getTime();
+    if (Number.isFinite(lastSeen) && Date.now() - lastSeen <= CBT_PRESENCE_WINDOW_MS) {
+      throw cbtError(
+        409,
+        "This attempt is still open on another device. Close it there, or wait one minute and try again.",
+      );
+    }
+  }
 
   const roomRes = await pool().query(`SELECT ${ROOM_COLUMNS} FROM cbt.rooms WHERE id = $1`, [row.room_id]);
   if (!roomRes.rows[0]) return null;

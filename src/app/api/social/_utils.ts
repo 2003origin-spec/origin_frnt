@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { AuthzError, authzErrorResponse, requireRole, type AuthContext } from "@/server/authz";
 import { FeatureDisabledError, requireFeatureEnabled } from "@/lib/feature-flags";
+import { isInternalSystemError } from "@/server/internal-error";
 
 /**
  * Shared helpers for the /api/social/* routes. Every handler must:
@@ -36,6 +37,10 @@ export function handleSocialError(error: unknown): NextResponse {
   }
   if (error instanceof SocialError) {
     return NextResponse.json({ detail: error.message }, { status: error.status });
+  }
+  if (isInternalSystemError(error)) {
+    console.error("[social api] internal error", error);
+    return NextResponse.json({ detail: "Something went wrong. Please try again." }, { status: 500 });
   }
   if (error instanceof Error) {
     const status = (error as { status?: number }).status ?? 400;
