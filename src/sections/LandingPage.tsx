@@ -539,6 +539,16 @@ export default function LandingPage({ onGetStarted, rankPredictorEnabled = false
             className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-5 pb-16 pt-28 sm:px-6 sm:pt-32 lg:min-h-dvh lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12 lg:pb-20 xl:grid-cols-[minmax(0,1fr)_430px]"
           >
             <div className="flex min-w-0 flex-col">
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                className="mb-4 inline-flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-full border border-border/60 bg-foreground/[0.04] px-4 py-1.5 text-sm sm:text-base font-heading tracking-tight text-foreground backdrop-blur-sm"
+              >
+                <span className="font-black">O3 Origin<sup className="text-[10px]">®</sup></span>
+                <span className="text-muted-foreground font-medium">by</span>
+                <span className="font-bold text-primary">Supergoat Technologies Private Limited</span>
+              </motion.p>
               <motion.h1
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
