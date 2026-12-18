@@ -82,7 +82,10 @@ async function dispatch(method: string, request: NextRequest, context: RouteCont
   const params = await context.params;
   const slug = getSlugSegments(params);
 
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown";
   const isRefreshEndpoint = method === "POST" && slug[0] === "token" && slug[1] === "refresh";
   const isAuthEndpoint =
     method === "POST" &&
