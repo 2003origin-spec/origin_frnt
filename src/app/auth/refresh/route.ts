@@ -14,6 +14,7 @@ import {
   REFRESH_COOKIE_NAME,
   refreshCookieOptions,
 } from "@/server/auth-cookies";
+import { checkRateLimit, refreshLimiter } from "@/lib/rate-limit";
 import { safeNext } from "@/lib/safe-next";
 
 const REQUEST_ID_HEADER = "X-Request-Id";
@@ -60,6 +61,13 @@ export async function GET(request: NextRequest) {
   if (!refreshToken) {
     return redirectToAuth(request, requestId, next);
   }
+
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+  const limited = await checkRateLimit(refreshLimiter, `ip:${ip}`, { honorIncidentMode: false });
+  if (limited) return limited;
 
   let tokens: Awaited<ReturnType<typeof refreshAccessToken>>;
   try {

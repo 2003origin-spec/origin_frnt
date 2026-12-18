@@ -24,6 +24,7 @@
  * can never touch this table again.
  */
 
+import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 
 import { getUserPostgresPool, isUserPostgresConfigured } from "@/server/user-postgres";
@@ -128,9 +129,15 @@ export async function putOtp(input: {
        SET data = EXCLUDED.data, updated_at = NOW()`,
     [
       key,
-      JSON.stringify({ email: key, otp: input.otp, expiresAt: input.expiresAt, verified: false }),
+      JSON.stringify({ email: key, codeHash: hashOtp(input.otp), attempts: 0, expiresAt: input.expiresAt, verified: false }),
     ],
   );
+}
+
+export const MAX_OTP_GUESSES = 5;
+
+function hashOtp(otp: string): string {
+  return createHash("sha256").update(otp).digest("hex");
 }
 
 export type VerifyOtpOutcome = "ok" | "invalid" | "expired";
@@ -152,25 +159,43 @@ export async function verifyOtp(
   const key = keyOf(email);
   const newExpiry = new Date(Date.now() + verifiedWindowMs).toISOString();
 
+  const otpHash = hashOtp(otp);
+
+  // Backward-compatible fallback (`codeHash OR otp`) ensures any OTP issued right
+  // before deploy still verifies cleanly without breaking in-flight users.
   const updated = await pool().query(
     `UPDATE app.otps
-        SET data = data || jsonb_build_object('verified', true, 'expiresAt', $3::text),
+        SET data = data || jsonb_build_object('verified', true, 'expiresAt', $4::text),
             updated_at = NOW()
       WHERE id = $1
-        AND data->>'otp' = $2
+        AND COALESCE(data->>'verified', 'false') <> 'true'
+        AND (data->>'codeHash' = $2 OR data->>'otp' = $3)
         AND (data->>'expiresAt')::timestamptz > NOW()
       RETURNING id`,
-    [key, otp, newExpiry],
+    [key, otpHash, otp, newExpiry],
   );
   if ((updated.rowCount ?? 0) > 0) return "ok";
 
   // Distinguish "right code, too late" from "wrong code" for the user-facing
   // message. Purely cosmetic: both are refusals.
   const existing = await pool().query(
-    `SELECT 1 FROM app.otps WHERE id = $1 AND data->>'otp' = $2 LIMIT 1`,
-    [key, otp],
+    `SELECT 1 FROM app.otps WHERE id = $1 AND COALESCE(data->>'verified', 'false') <> 'true' AND (data->>'codeHash' = $2 OR data->>'otp' = $3) LIMIT 1`,
+    [key, otpHash, otp],
   );
-  return (existing.rowCount ?? 0) > 0 ? "expired" : "invalid";
+  if ((existing.rowCount ?? 0) > 0) return "expired";
+
+  const counted = await pool().query<{ attempts: number }>(
+    `UPDATE app.otps
+        SET data = jsonb_set(data, '{attempts}', to_jsonb(COALESCE((data->>'attempts')::int, 0) + 1)),
+            updated_at = NOW()
+      WHERE id = $1 AND COALESCE(data->>'verified', 'false') <> 'true'
+      RETURNING (data->>'attempts')::int AS attempts`,
+    [key],
+  );
+  if ((counted.rows[0]?.attempts ?? 0) >= MAX_OTP_GUESSES) {
+    await pool().query(`DELETE FROM app.otps WHERE id = $1 AND COALESCE(data->>'verified', 'false') <> 'true'`, [key]);
+  }
+  return "invalid";
 }
 
 /** Whether this email holds a verified, still-live code (registration gate). */
