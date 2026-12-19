@@ -86,10 +86,11 @@ export async function GET(
       const status = rawStatus && allowed.includes(rawStatus as (typeof allowed)[number])
         ? (rawStatus as (typeof allowed)[number])
         : undefined;
-      const limit = parseInt(url.searchParams.get("limit") ?? "100", 10);
+      const rawLimit = Number(url.searchParams.get("limit") ?? 500);
+      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500) : 500;
       const questions = await getJobQuestions(workspaceId, jobId, {
         status: status === "all" ? "all" : status,
-        limit: Math.min(limit, 200),
+        limit,
       });
       return teacherJson({ questions });
     }
