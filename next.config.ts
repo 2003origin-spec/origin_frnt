@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: process.cwd(),
   poweredByHeader: false,
   compress: true,
+  // exceljs (CBT export) is loaded by Node at run time, not bundled. Its
+  // unzipper dependency (pinned >= 0.12.5 in package.json overrides for a
+  // Zip Slip fix) has an optional require of @aws-sdk/client-s3 that the
+  // bundler cannot resolve; that path is never used here.
+  serverExternalPackages: ["exceljs"],
   // Cookie-backed protected pages still use request-time auth helpers.
   // Keep Cache Components off until those routes are fully migrated behind
   // compliant Suspense/private-cache boundaries; otherwise production can 500
