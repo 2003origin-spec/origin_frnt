@@ -34,6 +34,7 @@ import {
 import { ScopedWritePlan, withStoreAsyncScoped, type StoredUser } from "@/server/store";
 import { dbUpdateUsageMetrics } from "@/server/db-users";
 import { findLocalThreadSubject } from "@/server/origin-ai-thread-subject";
+import { prepareExplain } from "@/server/lessons/explain-proxy";
 import {
   gatesThenRateLimit,
   isChapterCatalogFresh,
@@ -681,7 +682,8 @@ function featureForAiRequest(request: NextRequest, slug: string[] = []): AiFeatu
   const pageKind =
     request.nextUrl.searchParams.get("pageKind") ??
     request.nextUrl.searchParams.get("page_kind");
-  if (pageKind === "doubt_solver" || slug[0] === "doubt-solver") {
+  // Board answers (/origin-ai/explain/*) are the AI Explainer drawing on the board.
+  if (pageKind === "doubt_solver" || slug[0] === "doubt-solver" || slug[0] === "explain") {
     return "aiExplainer";
   }
   return "originAi";
@@ -904,7 +906,9 @@ async function handlePOST(request: NextRequest, context: RouteContext) {
   const uid = userIdentifier(request);
 
   const isVoiceSessionStart = slug.length === 2 && slug[0] === "voice" && (slug[1] === "bootstrap" || slug[1] === "ws-ticket");
-  const isMessage = slug.length === 2 && slug[0] === "session" && slug[1] === "message";
+  const isMessage =
+    (slug.length === 2 && slug[0] === "session" && slug[1] === "message") ||
+    (slug.length === 2 && slug[0] === "explain");
   const limiter = isMessage ? aiLimiter : isVoiceSessionStart ? voiceLimiter : generalLimiter;
 
   // Same order as before (AI toggle, premium, then rate limit); see GET.
@@ -1036,6 +1040,46 @@ async function handlePOST(request: NextRequest, context: RouteContext) {
 
   try {
     const body = await parseJsonBody(request);
+
+    // POST /origin-ai/explain/doubt | ask — a live answer drawn on the lesson board
+    // (allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 4). The context is built here from stored
+    // data (src/server/lessons/explain-context.ts); the browser sends only ids and a moment.
+    if (slug.length === 2 && slug[0] === "explain" && (slug[1] === "doubt" || slug[1] === "ask")) {
+      const proxyUser = await resolveProxyUser(request);
+      if (!proxyUser) {
+        return unauthorized();
+      }
+      const prepared = await prepareExplain(slug[1], body, { id: proxyUser.id, role: proxyUser.role });
+      if (!prepared.ok) {
+        return prepared.response;
+      }
+      const quotaResponse = checkOriginAiUsageLimit(proxyUser, { pageKind: "doubt_solver" });
+      if (quotaResponse) {
+        return quotaResponse;
+      }
+      if (!ORIGIN_AI_SERVICE_URL) {
+        return new Response(
+          JSON.stringify({ detail: "Board answers need the Ori service.", code: "service_unavailable" }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      // Typed board answers spend tokens only; spoken doubts are timed by the voice session itself.
+      const proxyResp = await proxyToMicroserviceStream(
+        "POST",
+        "/api/v1/explain/stream",
+        prepared.payload,
+        request,
+        proxyUser,
+        { voiceMinutes: 0 },
+      );
+      if (proxyResp) {
+        return proxyResp;
+      }
+      return new Response(
+        JSON.stringify({ detail: "Ori could not be reached. Please try again.", code: "service_unavailable" }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      );
+    }
 
     if (slug.length === 2 && slug[0] === "session" && slug[1] === "stream") {
       const parsedBody = messageBodySchema.safeParse(body);

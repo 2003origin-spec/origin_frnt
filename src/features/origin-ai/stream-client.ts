@@ -57,7 +57,7 @@ function readCookie(name: string): string | null {
   return match ? decodeURIComponent(match.slice(prefix.length)) : null;
 }
 
-async function openStreamRequest(endpoint: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+export async function openStreamRequest(endpoint: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   const build = (): RequestInit => {
     const headers = new Headers({
       'Content-Type': 'application/json',

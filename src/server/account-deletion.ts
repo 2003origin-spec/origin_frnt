@@ -135,6 +135,8 @@ function isMissingRelation(error: unknown): boolean {
  *  - rooms.room_messages written by the user → deleted,
  *  - app.doubt_sessions owned by the user → deleted,
  *  - music.listen_sessions and music.user_prefs (Study Music) → deleted,
+ *  - lessons.events and lessons.progress (lesson explainer) → deleted,
+ *  - origin_ai.explain_turns (board answers, when origin-ai shares this database) → deleted,
  *  - other users' notifications ABOUT this user that embed the name / profile
  *    link ("<name> started following you", "<name> attempted the OG
  *    challenge…", "OG Challenge from <name>") → rewritten, matched on the exact
@@ -186,6 +188,12 @@ export async function purgeResidualPersonalData(
     userPool.query(`DELETE FROM music.listen_sessions WHERE user_id = $1`, [userId]),
   );
   await run("music prefs", () => userPool.query(`DELETE FROM music.user_prefs WHERE user_id = $1`, [userId]));
+  // Lessons: where the student got to and their concept-check answers (allmd/LESSON_EXPLAINER_PLAN.md §5).
+  await run("lesson events", () => userPool.query(`DELETE FROM lessons.events WHERE user_id = $1`, [userId]));
+  await run("lesson progress", () => userPool.query(`DELETE FROM lessons.progress WHERE user_id = $1`, [userId]));
+  // Board answers: the student's typed doubts and Ask mode questions. origin-ai owns the table; it lives in
+  // this database when ORIGIN_AI_DATABASE_URL points here (otherwise the relation is missing and skipped).
+  await run("board answers", () => userPool.query(`DELETE FROM origin_ai.explain_turns WHERE user_id = $1`, [userId]));
 
   const name = original.name?.trim() || null;
   const username = original.username?.trim() || null;

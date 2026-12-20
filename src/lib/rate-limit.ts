@@ -339,6 +339,8 @@ export const messagingSendLimiter = createLimiter(30, "rl:msg-send", "60 s");
 export const messagingReportLimiter = createLimiter(20, "rl:msg-report", "1 h");
 // Study Music: signed play links per user per hour (V1/STUDY_MUSIC_PLAN.md §4.6).
 export const musicUrlLimiter = createLimiter(300, "rl:music-url", "1 h");
+// Lessons: each manifest carries signed narration links (allmd/LESSON_EXPLAINER_PLAN.md §6).
+export const lessonManifestLimiter = createLimiter(120, "rl:lesson-manifest", "1 h");
 
 /**
  * Per-key check for Server Actions, which need a boolean rather than the

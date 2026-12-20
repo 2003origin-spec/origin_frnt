@@ -6,6 +6,7 @@ import { getPracticeQuestionDetailForRender } from '@/server/render-loaders';
 import OriLoadingScreen from '@/components/ui/OriLoadingScreen';
 import OutOfModeInterstitial from '@/components/study-mode/OutOfModeInterstitial';
 import type { PracticeQuestion } from '@/types';
+import { isFeatureEnabledRuntime } from '@/server/feature-flags-runtime';
 import OGCodeClient from './_client';
 
 export default function OGCodeWorkspacePage({ params }: { params: Promise<{ id: string }> }) {
@@ -46,5 +47,7 @@ async function OGCodeContent({ params }: { params: Promise<{ id: string }> }) {
     // Anything else: the workspace will do a client fetch as a fallback.
   }
 
-  return <OGCodeClient questionId={id} initialQuestion={initialQuestion} />;
+  // Ask mode's "Explain on board" (allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 4); /learn/ask re-checks everything.
+  const boardAskEnabled = await isFeatureEnabledRuntime('lessonAsk');
+  return <OGCodeClient questionId={id} initialQuestion={initialQuestion} boardAskEnabled={boardAskEnabled} />;
 }

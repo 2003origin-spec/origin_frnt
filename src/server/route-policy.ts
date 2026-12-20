@@ -18,6 +18,10 @@ export const PUBLIC_API_PATHS = [
   // handler), not a bearer token, so this path is excluded from the
   // INTERNAL_CRON_TOKEN policy applied to /api/internal/*.
   "/api/internal/observability/drain",
+  // Lesson explainer authoring worker callbacks — the worker holds its own
+  // LESSON_WORKER_TOKEN (checked in the handler), never INTERNAL_CRON_TOKEN.
+  // Same model as the drain receiver above. allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 3.
+  "/api/internal/lessons/worker",
   // Premium subscriptions webhook — Razorpay signs the body with an HMAC
   // (verified in handler via x-razorpay-signature); there is no session
   // cookie or bearer token, so it is public at the edge.
@@ -110,6 +114,13 @@ export const AUTHENTICATED_API_PREFIXES = [
   // charge the shared mutation limiter there (HANDLER_LIMITED_MUTATION_PREFIXES).
   // /api/admin/music/* is covered by "/api/admin". Plan: V1/STUDY_MUSIC_PLAN.md.
   "/api/music",
+  // Lesson explainer — catalog, lesson manifests (script + signed narration
+  // links), progress, concept-check events, practice picks (single catch-all).
+  // The `lessons` flag and the student / teacher role are checked in the
+  // handler; writes charge the shared mutation limiter there
+  // (HANDLER_LIMITED_MUTATION_PREFIXES). /api/admin/lessons/* is covered by
+  // "/api/admin". Plan: allmd/LESSON_EXPLAINER_PLAN.md.
+  "/api/lessons",
 ] as const;
 
 export const MEMBERSHIP_API_PREFIXES = ["/api/study-rooms/[id]"] as const;
@@ -228,6 +239,9 @@ export const AUTHENTICATED_APP_PREFIXES = [
   // Student messaging (inbox + threads). The pages redirect while the
   // studentMessaging flag is off.
   "/messages",
+  // Lesson explainer pages (catalog + player). The page 404s while the
+  // `lessons` flag is off. Plan: allmd/LESSON_EXPLAINER_PLAN.md.
+  "/learn",
 ] as const;
 
 export const ROLE_APP_PREFIXES = [

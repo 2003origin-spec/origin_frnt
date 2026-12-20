@@ -60,6 +60,8 @@ const NOT_SCHEDULED: Record<string, string> = {
     "QStash-delayed per Origin NOW timer; the 1-minute now/sweep is its cron backstop.",
   "/api/internal/refresh-catalog":
     "Manual/ops cache refresh, run after a catalog import.",
+  "/api/internal/lessons/worker":
+    "Receiver, not a worker: the lesson worker's callbacks (bearer LESSON_WORKER_TOKEN); the 5-minute lessons/drain is its backstop.",
 };
 
 test("every scheduled path resolves to a real route handler", () => {

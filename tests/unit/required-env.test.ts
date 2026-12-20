@@ -24,8 +24,8 @@ import {
   type RequiredEnvFlags,
 } from "@/lib/required-env";
 
-const OFF: RequiredEnvFlags = { cbtModule: false, originNow: false, contest: false, studyMusic: false };
-const ALL_ON: RequiredEnvFlags = { cbtModule: true, originNow: true, contest: true, studyMusic: true };
+const OFF: RequiredEnvFlags = { cbtModule: false, originNow: false, contest: false, studyMusic: false, lessons: false };
+const ALL_ON: RequiredEnvFlags = { cbtModule: true, originNow: true, contest: true, studyMusic: true, lessons: true };
 
 const BASE = {
   AUTH_JWT_SECRET_CURRENT: "jwt",
@@ -96,6 +96,12 @@ test("R2_PRIVATE_BUCKET is listed once when originNow and studyMusic are both on
     "R2_PRIVATE_BUCKET (originNow on)",
   ]);
   assert.deepEqual(missingRequiredEnv({ ...BASE, R2_PRIVATE_BUCKET: "private" }, { ...OFF, studyMusic: true }), []);
+});
+
+test("lessons needs the private bucket too, and it is still listed once", () => {
+  assert.deepEqual(missingRequiredEnv(BASE, { ...OFF, lessons: true }), ["R2_PRIVATE_BUCKET (lessons on)"]);
+  assert.deepEqual(missingRequiredEnv(BASE, { ...OFF, studyMusic: true, lessons: true }), ["R2_PRIVATE_BUCKET (studyMusic on)"]);
+  assert.deepEqual(missingRequiredEnv({ ...BASE, R2_PRIVATE_BUCKET: "private" }, { ...OFF, lessons: true }), []);
 });
 
 test("a CBT secret shorter than 32 chars is reported", () => {

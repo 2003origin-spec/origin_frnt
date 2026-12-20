@@ -36,9 +36,11 @@ import {
     Menu,
     MessageCircle,
     NotebookPen,
+    Presentation,
     X
 } from 'lucide-react';
 import { Smartphone } from 'lucide-react';
+import { useIsNativeApp } from '@/components/native/NativePurchaseNotice';
 import GetAppButton from '@/components/app-download/GetAppButton';
 import { NotificationBell } from './NotificationBell';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -63,6 +65,8 @@ interface NavbarProps {
     contestEnabled?: boolean;
     /** Origin Notes (TEACHER_LAUNCH_NOTES); hidden everywhere while off. */
     notesEnabled?: boolean;
+    /** Lesson explainer (TEACHER_LAUNCH_LESSONS); hidden while off, and inside the app until it has its own plan. */
+    lessonsEnabled?: boolean;
     /** Student messaging (studentMessaging + studentSocial); hidden everywhere while off. */
     messagingEnabled?: boolean;
     leftOffset?: number;
@@ -73,7 +77,7 @@ interface NavbarProps {
     oriActive?: boolean;
 }
 
-export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLogout, theme, setTheme, connectEnabled, premiumEnabled, socialEnabled, contestEnabled, notesEnabled, messagingEnabled, leftOffset = 0, expanded = false, onToggleExpanded, onOpenOri, oriActive }: NavbarProps) {
+export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLogout, theme, setTheme, connectEnabled, premiumEnabled, socialEnabled, contestEnabled, notesEnabled, lessonsEnabled, messagingEnabled, leftOffset = 0, expanded = false, onToggleExpanded, onOpenOri, oriActive }: NavbarProps) {
     const { unreadCount } = useNotifications();
     // Unread messages + waiting requests (students only; polls lightly).
     const messagesBadge = useMessagesBadge(Boolean(messagingEnabled) && user.role?.toLowerCase() === 'student');
@@ -122,6 +126,9 @@ export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLo
     }, []);
 
     const isTeacher = user.role?.toLowerCase() === 'teacher';
+    // Lessons are a website feature for now: hidden inside the app shell (allmd/LESSON_EXPLAINER_PLAN.md §1).
+    const inNativeApp = useIsNativeApp();
+    const lessonsShown = Boolean(lessonsEnabled) && !inNativeApp;
 
     // Views that already have their own tab in the bottom bar, so the More
     // sheet does not list them twice.
@@ -136,6 +143,7 @@ export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLo
     // its Coming Soon screen until the flag is on rather than dead-ending.
     const moreExtras = isTeacher ? [] : [
         ...(notesEnabled ? [{ label: 'Notes', icon: NotebookPen, view: 'notes' as ViewState }] : []),
+        ...(lessonsShown ? [{ label: 'Lessons', icon: Presentation, view: 'lessons' as ViewState }] : []),
         { label: 'Snap & Solve', icon: Camera, view: 'snap-solve' as ViewState },
         { label: 'Orbit', icon: Trophy, view: (contestEnabled ? 'contest' : 'snap-solve') as ViewState },
         { label: 'Leaderboard', icon: BarChart3, view: 'leaderboard' as ViewState },
@@ -401,6 +409,7 @@ export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLo
                                                 >
                                                     {[
                                                         ...(notesEnabled ? [{ label: 'Notes', icon: NotebookPen, view: 'notes', desc: 'Short notes & formulas', color: 'text-primary' }] : []),
+                                                        ...(lessonsShown ? [{ label: 'Lessons', icon: Presentation, view: 'lessons', desc: 'Short lessons on a board', color: 'text-primary' }] : []),
                                                         { label: 'Study Corner', icon: BookOpen, view: 'study-corner', desc: 'NCERT & Materials', color: 'text-primary' },
                                                         { label: 'Pomodoro', icon: Timer, view: 'pomodoro', desc: 'Focus timer', color: 'text-primary' },
                                                         { label: 'Leaderboard', icon: Trophy, view: 'leaderboard', desc: 'Global rankings', color: 'text-amber-500' }

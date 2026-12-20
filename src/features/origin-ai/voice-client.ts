@@ -49,11 +49,40 @@ export interface OriginAiVoiceCallbacks {
   onAssistantTranscript?: (text: string) => void;
   onReplyCommitted?: (reply: OriginAiReply) => void;
   onError?: (message: string) => void;
+  /**
+   * Ori handed a doubt to the lesson board (its explain_on_board tool, LiveKit only).
+   * The page asks for the board answer itself, through the same path as a typed doubt.
+   */
+  onBoardRequest?: (question: string) => void;
 }
 
 export interface OriginAiVoiceController {
   stop: () => Promise<void>;
   isActive: () => boolean;
+  /** Which transport the call runs on. The board tool exists only on LiveKit. */
+  transport: 'livekit' | 'websocket';
+  /** Mute or unmute the student's mic (while a board answer plays). */
+  setMicMuted: (muted: boolean) => Promise<void>;
+}
+
+/** The data topic Ori's board tool sends on. Must match BOARD_TOPIC in origin-ai/app/voice_agent/worker.py. */
+export const BOARD_TOPIC = 'origin.board';
+
+/** The doubt in a board packet, or null for anything else (any other sender, topic or shape). */
+export function readBoardPacket(
+  payload: Uint8Array,
+  fromAgent: boolean,
+  topic: string | undefined,
+): string | null {
+  if (!fromAgent || topic !== BOARD_TOPIC || payload.byteLength > 8_000) return null;
+  try {
+    const value = JSON.parse(new TextDecoder().decode(payload)) as { type?: unknown; question?: unknown };
+    if (value.type !== 'explain_on_board' || typeof value.question !== 'string') return null;
+    const question = value.question.replace(/\s+/gu, ' ').trim().slice(0, 1000);
+    return question || null;
+  } catch {
+    return null;
+  }
 }
 
 interface SpeechRecognitionPipeline {
@@ -463,6 +492,13 @@ async function startLiveKitVoiceMode(
     }
   });
 
+  // Ori's board tool: only an agent in this room may ask the page to draw.
+  room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+    if (!isActive || !participant) return;
+    const question = readBoardPacket(payload, participant.isAgent, topic);
+    if (question) callbacks.onBoardRequest?.(question);
+  });
+
   room.on(RoomEvent.ParticipantAttributesChanged, (changedAttributes, participant) => {
     // The LiveKit Agent SDK sets agent state in participant attributes (e.g. 'agent_state')
     const agentState = participant.attributes['agent_state'];
@@ -494,6 +530,11 @@ async function startLiveKitVoiceMode(
       await room.disconnect();
     },
     isActive: () => isActive,
+    transport: 'livekit',
+    setMicMuted: async (muted: boolean) => {
+      if (!isActive) return;
+      await room.localParticipant.setMicrophoneEnabled(!muted).catch(() => undefined);
+    },
   };
 }
 
@@ -931,5 +972,11 @@ export async function startOriginAiVoiceMode(
       emitStatus(callbacks, 'idle');
     },
     isActive: () => isActive,
+    transport: 'websocket',
+    setMicMuted: async (muted: boolean) => {
+      audioStream?.getAudioTracks().forEach((track) => {
+        track.enabled = !muted;
+      });
+    },
   };
 }

@@ -440,6 +440,14 @@ export const FLAG_KILL_PREFIXES: Partial<Record<FlagKey, FlagKillMatcher>> = {
   // website and the app, reads and signed links included. /api/admin/music/*
   // stays up so founders can still upload, retire and delete tracks.
   studyMusic: ["/api/music", "/api/mobile/music"],
+  // Killing `lessons` refuses (503) every student lessons call: the catalog,
+  // manifests and their signed narration links, progress and events.
+  // /api/admin/lessons/* stays up so a lesson can still be retired.
+  lessons: ["/api/lessons"],
+  // Killing `lessonDoubts` / `lessonAsk` refuses (503) live board answers in a
+  // lesson / in Ask mode. Lessons themselves keep playing.
+  lessonDoubts: ["/api/origin-ai/explain/doubt"],
+  lessonAsk: ["/api/origin-ai/explain/ask"],
 };
 
 /**

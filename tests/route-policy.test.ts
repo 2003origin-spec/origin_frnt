@@ -68,7 +68,7 @@ test("N21: every /api/internal/* route is bearer-gated (`internal`), which is wh
   assert.ok(internalRoutes.length > 0);
   for (const path of internalRoutes) {
     const policy = getApiRoutePolicy(path);
-    if (path === "/api/internal/observability/drain") {
+    if (path === "/api/internal/observability/drain" || path === "/api/internal/lessons/worker") {
       assert.equal(policy.kind, "public", path);
       continue;
     }
@@ -93,6 +93,7 @@ test("public API allowlist is limited to health, auth entrypoints, the drain rec
   assert.deepEqual([...PUBLIC_API_PATHS].sort(), [
     "/api/connect/webhook",
     "/api/health",
+    "/api/internal/lessons/worker",
     "/api/internal/observability/drain",
     "/api/mobile/config",
     "/api/mobile/link-out/consume",
