@@ -33,6 +33,7 @@ import {
     Megaphone,
     Smartphone,
     Music,
+    Presentation,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { usePathname, useRouter } from 'next/navigation';
@@ -68,6 +69,8 @@ const navItems = [
     { id: 'notes', label: 'Notes', icon: NotebookPen, path: '/admin/notes' },
     // Study Music: licensed focus-music tracks (upload, publish, retire).
     { id: 'music', label: 'BoomBoom', icon: Music, path: '/admin/music' },
+    // Lesson explainer: import, review, approve and publish narrated lessons.
+    { id: 'lessons', label: 'Lessons', icon: Presentation, path: '/admin/lessons' },
     { id: 'import-jobs', label: 'Imports', icon: FileUp, path: '/admin/import-jobs' },
     { id: 'financials', label: 'Financials', icon: CreditCard, path: '/admin/financials' },
     { id: 'pricing', label: 'Pricing', icon: IndianRupee, path: '/admin/pricing' },

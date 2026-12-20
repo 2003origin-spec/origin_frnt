@@ -74,6 +74,9 @@ export type StudyMusicContextValue = {
   testEnded: () => void;
   /** The test screen unmounted: release any test hold. */
   testLeft: () => void;
+  /** A narrated lesson started or stopped speaking: the music gives way, then returns. */
+  lessonStarted: () => void;
+  lessonEnded: () => void;
   prompt: Prompt;
   answerPrompt: (choice: 'pause' | 'keep') => void;
   /** Sleep timer: a wall-clock end time or "end of this track"; null = off. */
@@ -520,6 +523,10 @@ export function StudyMusicProvider({ enabled, children }: { enabled: boolean; ch
     dispatch({ type: 'release', kind: 'test' });
   }, []);
 
+  // ── Lessons: no prompt, the narration simply takes the floor ─────────────
+  const lessonStarted = useCallback(() => dispatch({ type: 'hold', kind: 'lesson' }), []);
+  const lessonEnded = useCallback(() => dispatch({ type: 'release', kind: 'lesson' }), []);
+
   /**
    * The test screen is gone (unmount): always release a test hold, including one
    * restored after a full reload that this screen never started itself.
@@ -605,12 +612,14 @@ export function StudyMusicProvider({ enabled, children }: { enabled: boolean; ch
       testStarted,
       testEnded,
       testLeft,
+      lessonStarted,
+      lessonEnded,
       prompt,
       answerPrompt,
       sleep,
       setSleep,
     }),
-    [status, state, track, audible, today, prefs, focusSettings, setPauseDuringTests, setFocusSettings, setFocusPhase, testStarted, testEnded, testLeft, prompt, answerPrompt, sendHeartbeat, sleep, setSleep],
+    [status, state, track, audible, today, prefs, focusSettings, setPauseDuringTests, setFocusSettings, setFocusPhase, testStarted, testEnded, testLeft, lessonStarted, lessonEnded, prompt, answerPrompt, sendHeartbeat, sleep, setSleep],
   );
 
   return (

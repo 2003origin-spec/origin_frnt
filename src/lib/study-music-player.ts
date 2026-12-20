@@ -7,7 +7,8 @@
  *
  * Playing is decided by two things kept apart:
  *   - `intent`: what the student last asked for (play / pause);
- *   - `holds`:  who is holding the music right now (a test, a Pomodoro break).
+ *   - `holds`:  who is holding the music right now (a test, a Pomodoro break,
+ *               a lesson that is speaking).
  * Music sounds only when intent is "play" and nothing holds it. So a hold
  * pauses, and when the last hold goes the music comes back by itself — unless
  * the student pressed pause in between (intent "pause"). Pressing play during
@@ -27,7 +28,8 @@ export type PlayerTrack = {
   credit: { required: boolean; text: string; licenceName: string; licenceUrl: string; sourceUrl: string };
 };
 
-export type HoldKind = "test" | "break";
+/** `lesson`: a narrated lesson is playing (allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 1). Never saved. */
+export type HoldKind = "test" | "break" | "lesson";
 
 export type PlayerState = {
   tracks: PlayerTrack[];

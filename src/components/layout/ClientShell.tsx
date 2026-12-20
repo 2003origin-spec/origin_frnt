@@ -58,6 +58,7 @@ const ROUTES: Record<string, string> = {
   'contest': '/contest',
   'mindmaps': '/mindmaps',
   'notes': '/notes',
+  'lessons': '/learn',
   'milestones': '/milestones',
   'prestige-milestones': '/milestones',
 };
@@ -66,7 +67,7 @@ function resolveRoute(view: string) {
   return ROUTES[view] || `/${view}`;
 }
 
-function ClientShellInner({ children, connectEnabled, premiumEnabled, socialEnabled, contestEnabled, notesEnabled, messagingEnabled, studyMusicEnabled, coverActive, launchAt }: { children: React.ReactNode; connectEnabled?: boolean; premiumEnabled?: boolean; socialEnabled?: boolean; contestEnabled?: boolean; notesEnabled?: boolean; messagingEnabled?: boolean; studyMusicEnabled?: boolean; coverActive?: boolean; launchAt?: string | null }) {
+function ClientShellInner({ children, connectEnabled, premiumEnabled, socialEnabled, contestEnabled, notesEnabled, lessonsEnabled, messagingEnabled, studyMusicEnabled, coverActive, launchAt }: { children: React.ReactNode; connectEnabled?: boolean; premiumEnabled?: boolean; socialEnabled?: boolean; contestEnabled?: boolean; notesEnabled?: boolean; lessonsEnabled?: boolean; messagingEnabled?: boolean; studyMusicEnabled?: boolean; coverActive?: boolean; launchAt?: string | null }) {
   const { user, logout, isNavigationLocked, refreshUser } = useAuth();
   // Register this screen in the global "active screens" presence set while
   // signed in — feeds the landing "solving right now" counter.
@@ -116,7 +117,11 @@ function ClientShellInner({ children, connectEnabled, premiumEnabled, socialEnab
   // composer stays pinned above the mobile tab bar.
   const isMessageThreadPath = /^\/messages\/[^/]+\/?$/.test(pathname);
   const isFullViewportApp = pathname === '/doubt-solver' || (pathname.startsWith('/tests/') && !isResultPath) || pathname.startsWith('/ogcode/') || isStudyRoomTestPath || isMessageThreadPath;
-  const shouldHideOriginAi = isTestsPath || isStudyRoomTestPath || isStudyRoomJoinPath || isCbtPath || isContestAttemptPath;
+  // A lesson (/learn/<lesson>) has its own Ori in the player header; the design
+  // language allows one Ori per screen, so the floating one stays off there.
+  // The catalog at /learn keeps it.
+  const isLessonPlayerPath = pathname.startsWith('/learn/');
+  const shouldHideOriginAi = isTestsPath || isStudyRoomTestPath || isStudyRoomJoinPath || isCbtPath || isContestAttemptPath || isLessonPlayerPath;
 
   const { resolvedTheme, setTheme } = useTheme();
   const { 
@@ -333,6 +338,7 @@ function ClientShellInner({ children, connectEnabled, premiumEnabled, socialEnab
               socialEnabled={socialEnabled}
               contestEnabled={contestEnabled}
               notesEnabled={notesEnabled}
+              lessonsEnabled={lessonsEnabled}
               messagingEnabled={messagingEnabled}
               onOpenOri={shouldShowFloatingOriginAi && !oriHidden ? () => toggleAi() : undefined}
               oriActive={isAiOpen}
@@ -454,7 +460,7 @@ function ClientShellInner({ children, connectEnabled, premiumEnabled, socialEnab
   );
 }
 
-export default function ClientShell({ children, connectEnabled, premiumEnabled, socialEnabled, contestEnabled, notesEnabled, messagingEnabled, studyMusicEnabled, coverActive, launchAt }: { children: React.ReactNode; connectEnabled?: boolean; premiumEnabled?: boolean; socialEnabled?: boolean; contestEnabled?: boolean; notesEnabled?: boolean; messagingEnabled?: boolean; studyMusicEnabled?: boolean; coverActive?: boolean; launchAt?: string | null }) {
+export default function ClientShell({ children, connectEnabled, premiumEnabled, socialEnabled, contestEnabled, notesEnabled, lessonsEnabled, messagingEnabled, studyMusicEnabled, coverActive, launchAt }: { children: React.ReactNode; connectEnabled?: boolean; premiumEnabled?: boolean; socialEnabled?: boolean; contestEnabled?: boolean; notesEnabled?: boolean; lessonsEnabled?: boolean; messagingEnabled?: boolean; studyMusicEnabled?: boolean; coverActive?: boolean; launchAt?: string | null }) {
   return (
     // reducedMotion="user" makes EVERY framer-motion animation in the app honour
     // the OS "reduce motion" setting. 56 files import framer-motion and almost
@@ -464,7 +470,7 @@ export default function ClientShell({ children, connectEnabled, premiumEnabled, 
     <MotionConfig reducedMotion="user">
       <LayoutProvider>
         <TimeTrackerProvider>
-          <ClientShellInner connectEnabled={connectEnabled} premiumEnabled={premiumEnabled} socialEnabled={socialEnabled} contestEnabled={contestEnabled} notesEnabled={notesEnabled} messagingEnabled={messagingEnabled} studyMusicEnabled={studyMusicEnabled} coverActive={coverActive} launchAt={launchAt}>{children}</ClientShellInner>
+          <ClientShellInner connectEnabled={connectEnabled} premiumEnabled={premiumEnabled} socialEnabled={socialEnabled} contestEnabled={contestEnabled} notesEnabled={notesEnabled} lessonsEnabled={lessonsEnabled} messagingEnabled={messagingEnabled} studyMusicEnabled={studyMusicEnabled} coverActive={coverActive} launchAt={launchAt}>{children}</ClientShellInner>
         </TimeTrackerProvider>
       </LayoutProvider>
     </MotionConfig>

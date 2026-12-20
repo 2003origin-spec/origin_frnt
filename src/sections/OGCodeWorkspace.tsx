@@ -1,12 +1,13 @@
 'use client';
 import React, { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     ArrowLeft, Play, Clock, Loader2, CheckCircle2,
     XCircle, RotateCcw, Trophy, X, HelpCircle, ChevronLeft, ChevronRight, Building2,
     ZoomIn, ZoomOut, ImageOff, Hash, Layers, AlignLeft, GitMerge, BookOpen, Flag,
-    Volume2, VolumeX, Heart, Swords, Search,
+    Volume2, VolumeX, Heart, Swords, Search, PenLine,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { apiCall } from '@/lib/api';
@@ -56,6 +57,8 @@ interface OGCodeWorkspaceProps {
      * immediately with no client fetch for the initial question.
      */
     initialQuestion?: PracticeQuestion | null;
+    /** Ask mode is on (lessonAsk): offer "Explain on board" (allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 4). */
+    boardAskEnabled?: boolean;
 }
 
 interface SubmitResult {
@@ -400,7 +403,7 @@ function renderQuestionText(content: string | null | undefined, keyPrefix: strin
     return <FormattedMessage content={content || ''} />;
 }
 
-export default function OGCodeWorkspace({ questionId, onBack, onRefreshUser, setTimeMode, user, initialQuestion }: OGCodeWorkspaceProps) {
+export default function OGCodeWorkspace({ questionId, onBack, onRefreshUser, setTimeMode, user, initialQuestion, boardAskEnabled = false }: OGCodeWorkspaceProps) {
     const { studyMode } = useAuth();
     const [question, setQuestion] = useState<PracticeQuestionApi | null>(initialQuestion ?? null);
     const [isLoading, setIsLoading] = useState(!initialQuestion);
@@ -2012,6 +2015,15 @@ export default function OGCodeWorkspace({ questionId, onBack, onRefreshUser, set
                         {/* v2 retries: a wrong attempt with retries left sets no `result`, so count attempts too (the server re-checks). */}
                         {(originAiPageContext.questionAttempted || v2AttemptsUsed > 0 || Boolean(v2AnswerTaken)) && typeof questionId === 'string' && (
                             <NowAskButton questionId={questionId} attempted={originAiPageContext.questionAttempted || v2AttemptsUsed > 0 || Boolean(v2AnswerTaken)} />
+                        )}
+                        {/* Ask mode: Ori teaches it on the board (Quick solve opens there after an attempt). */}
+                        {boardAskEnabled && user.role === 'student' && (
+                            <Link
+                                href={`/learn/ask?q=${encodeURIComponent(String(questionId))}`}
+                                className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold transition-colors hover:bg-white/10"
+                            >
+                                <PenLine className="h-4 w-4" aria-hidden="true" /> Explain on board
+                            </Link>
                         )}
                     </div>
                 </div>

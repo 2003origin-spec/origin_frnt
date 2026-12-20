@@ -58,6 +58,16 @@ export type AnalyticsEventMap = {
   landing_demo_ask: { source: "typed" | "example" | "voice" };
   /** What came back: Ori's answer, the solved example (service could not answer), or the weekly limit. */
   landing_demo_result: { action: "answer" | "fallback" | "limit" };
+  /** A lesson opened in the player: from the start, or from where the student stopped. Never the lesson's name. */
+  lesson_start: { source: "start" | "resume" };
+  /** A finished concept check in a lesson. */
+  lesson_check_answer: { action: "right" | "wrong" };
+  /** A lesson watched to the end, and how its checks went. */
+  lesson_complete: { action: "all_right" | "some_wrong" | "no_checks" };
+  /** A doubt asked on the board during a lesson (typed or from a wrong concept check). Never the question. */
+  lesson_doubt: { source: "typed" | "check" | "spoken" };
+  /** An Ask mode answer started: Teach me or Quick solve, on a bank question or a typed problem. */
+  lesson_ask: { action: "teach" | "solve"; source: "bank" | "typed" };
 };
 
 export type AnalyticsEventName = keyof AnalyticsEventMap;

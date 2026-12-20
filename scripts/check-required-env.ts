@@ -25,6 +25,7 @@ const verdict = shouldFailBuild(process.env, {
   originNow: isFeatureEnabled("originNow"),
   contest: isFeatureEnabled("contest"),
   studyMusic: isFeatureEnabled("studyMusic"),
+  lessons: isFeatureEnabled("lessons"),
 });
 
 if (verdict.fail) {

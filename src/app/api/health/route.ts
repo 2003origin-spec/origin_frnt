@@ -147,6 +147,7 @@ export async function GET(request: Request) {
       originNow: isFeatureEnabled("originNow"),
       contest: isFeatureEnabled("contest"),
       studyMusic: isFeatureEnabled("studyMusic"),
+      lessons: isFeatureEnabled("lessons"),
     }),
   );
 

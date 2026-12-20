@@ -73,7 +73,11 @@ type FlagKey =
   | "rankPredictor"
   | "collegeCounselling"
   | "studentMessaging"
-  | "studyMusic";
+  | "studyMusic"
+  | "lessons"
+  | "lessonDoubts"
+  | "lessonAsk"
+  | "lessonVoice";
 
 type FlagSpec = {
   envSuffix: string;
@@ -360,6 +364,26 @@ const FLAG_SPECS: Record<FlagKey, FlagSpec> = {
   // Ships DARK in prod until tracks are uploaded. /admin/music is NOT behind
   // it, so founders can upload first. Plan: V1/STUDY_MUSIC_PLAN.md §4.
   studyMusic: { envSuffix: "STUDY_MUSIC", defaultDev: true, defaultProd: false },
+  // Lesson explainer — narrated lessons that write on a board in step with the
+  // voice, with concept checks (the /learn pages, /api/lessons/*). Ships DARK
+  // in prod until lessons are teacher-approved and published. /admin/lessons
+  // is NOT behind it, so content can be prepared first.
+  // Plan: allmd/LESSON_EXPLAINER_PLAN.md.
+  lessons: { envSuffix: "LESSONS", defaultDev: true, defaultProd: false },
+  // Doubts asked during a lesson, answered by Ori on the board (typed, and
+  // spoken through the voice agent). Needs `lessons` too. Draws on the AI
+  // Explainer toggle, premium and the daily AI quota like the Doubt Solver.
+  // Ships DARK. Plan: allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 4-5.
+  lessonDoubts: { envSuffix: "LESSON_DOUBTS", defaultDev: true, defaultProd: false },
+  // Ask mode: /learn/ask, a blank board for Teach me and Quick solve, and the
+  // "Explain on board" entry on OGCode questions. Same AI gates as above.
+  // Ships DARK. Plan: allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 4.
+  lessonAsk: { envSuffix: "LESSON_ASK", defaultDev: true, defaultProd: false },
+  // Spoken doubts in a lesson: the mic talks to Ori over LiveKit, and Ori hands
+  // a doubt that needs working to the board. Needs `lessonDoubts` too. Ships
+  // DARK until the founders have checked it against the children's privacy
+  // policy (no audio is stored). Plan: allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 5.
+  lessonVoice: { envSuffix: "LESSON_VOICE", defaultDev: true, defaultProd: false },
 };
 
 /** Every feature-flag key, in declaration order (admin System Config view). */

@@ -20,7 +20,7 @@ import { getApiRoutePolicy, normalizePathname } from "@/server/route-policy";
 
 /** Prefixes the middleware leaves to the route handlers (and must therefore
  * NOT charge again). */
-export const HANDLER_LIMITED_MUTATION_PREFIXES = ["/api/mobile/", "/api/notes/", "/api/now/", "/api/music/"] as const;
+export const HANDLER_LIMITED_MUTATION_PREFIXES = ["/api/mobile/", "/api/notes/", "/api/now/", "/api/music/", "/api/lessons/"] as const;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 

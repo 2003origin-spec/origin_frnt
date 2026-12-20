@@ -11,9 +11,10 @@ import type { PracticeQuestion } from '@/types';
 interface Props {
   questionId: string;
   initialQuestion: PracticeQuestion | null;
+  boardAskEnabled?: boolean;
 }
 
-export default function OGCodeClient({ questionId, initialQuestion }: Props) {
+export default function OGCodeClient({ questionId, initialQuestion, boardAskEnabled = false }: Props) {
   const { user, refreshUser } = useAuth();
   const router = useRouter();
   const { setTimeMode } = useTimeTracker(!!user);
@@ -31,6 +32,7 @@ export default function OGCodeClient({ questionId, initialQuestion }: Props) {
       user={user}
       onRefreshUser={refreshUser}
       setTimeMode={setTimeMode}
+      boardAskEnabled={boardAskEnabled}
     />
   );
 }

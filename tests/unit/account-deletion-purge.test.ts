@@ -52,6 +52,10 @@ test("purgeResidualPersonalData anonymises room names, deletes chat + doubts, re
   // Study Music: listening history and prefs.
   assert.deepEqual(find("user", /DELETE FROM music\.listen_sessions WHERE user_id = \$1/)?.values, ["user-1"]);
   assert.deepEqual(find("user", /DELETE FROM music\.user_prefs WHERE user_id = \$1/)?.values, ["user-1"]);
+  // Lesson explainer: progress, events and board answers.
+  assert.deepEqual(find("user", /DELETE FROM lessons\.events WHERE user_id = \$1/)?.values, ["user-1"]);
+  assert.deepEqual(find("user", /DELETE FROM lessons\.progress WHERE user_id = \$1/)?.values, ["user-1"]);
+  assert.deepEqual(find("user", /DELETE FROM origin_ai\.explain_turns WHERE user_id = \$1/)?.values, ["user-1"]);
 
   // Without challenge edges only the follow rewrites run, and never on the name alone.
   const notifs = queries.filter((q) => q.pool === "user" && /UPDATE app\.notifications/.test(q.text));

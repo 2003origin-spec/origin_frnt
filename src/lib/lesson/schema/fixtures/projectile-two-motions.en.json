@@ -1,0 +1,482 @@
+{
+  "schema_version": 1,
+  "lesson_id": "projectile-two-motions",
+  "version": 1,
+  "title": "Projectile motion: two motions in one",
+  "class_level": 11,
+  "subject": "physics",
+  "syllabus_key": "c11.physics.motion-in-a-plane",
+  "bank_chapters": ["Motion in a Plane"],
+  "concepts": ["Projectile motion", "Components of velocity", "Time of flight", "Maximum height", "Horizontal range"],
+  "exam_tags": ["JEE", "NEET", "CBSE"],
+  "lang": "en-IN",
+  "scenes": [
+    {
+      "id": "s1",
+      "kind": "hook",
+      "title": "A ball thrown at an angle",
+      "layout": "full",
+      "beats": [
+        {
+          "id": "s1b1",
+          "say": "Kick a football forward and up, and it does not travel in a straight line; it rises, slows, and comes back down along a smooth curve. <mark name='m1'/>Why does the path bend like that, and can we predict exactly where the ball will land?",
+          "ops": [
+            { "op": "write", "id": "t1", "at": "start", "style": "title", "text": "A ball thrown at an angle" },
+            { "op": "write", "id": "q1", "at": "m1", "text": "Why does the path curve?" }
+          ]
+        },
+        {
+          "id": "s1b2",
+          "say": "Here is a small experiment you can try at home with two coins on the edge of a table. <mark name='m1'/>Let one coin simply drop, and at the very same moment flick the other one sideways off the table.",
+          "ops": [
+            { "op": "write", "id": "c1", "at": "m1", "style": "bullet", "text": "Drop one coin, flick another sideways" }
+          ]
+        },
+        {
+          "id": "s1b3",
+          "say": "Listen carefully and you will hear both coins hit the floor at the same instant. <mark name='m1'/>The sideways push made one coin travel further, but it did not change how quickly that coin fell.",
+          "ops": [
+            { "op": "write", "id": "c2", "at": "start", "style": "bullet", "text": "Both land at the same time" },
+            { "op": "highlight", "at": "m1", "target": "c2", "style": "underline" }
+          ]
+        },
+        {
+          "id": "s1b4",
+          "say": "So a throw is really two separate motions happening together, and neither one disturbs the other. <mark name='m1'/>One motion carries the ball sideways at a steady speed, while the other takes it up and down under gravity.",
+          "ops": [
+            { "op": "write", "id": "k1", "at": "start", "style": "heading", "text": "Two motions at once" },
+            { "op": "write", "id": "k2", "at": "m1", "style": "bullet", "text": "Sideways: steady speed" },
+            { "op": "write", "id": "k3", "at": 0.75, "style": "bullet", "text": "Up and down: gravity" }
+          ]
+        },
+        {
+          "id": "s1b5",
+          "say": "In this lesson you will learn to split any throw into these two simple parts and handle them one at a time. <mark name='m1'/>With that, you can find how long the ball stays in the air, how high it climbs and how far away it lands.",
+          "ops": [
+            { "op": "clear", "at": "start", "region": "main" },
+            { "op": "write", "id": "g0", "at": "start", "style": "heading", "text": "Today you will find" },
+            { "op": "write", "id": "g1", "at": "m1", "style": "bullet", "text": "Time in the air" },
+            { "op": "write", "id": "g2", "at": 0.7, "style": "bullet", "text": "Greatest height" },
+            { "op": "write", "id": "g3", "at": 0.86, "style": "bullet", "text": "How far it lands" }
+          ]
+        },
+        {
+          "id": "s1b6",
+          "say": "We will follow one single throw from start to finish, so the numbers stay familiar. <mark name='m1'/>The ball leaves the ground at twenty metres per second, aimed thirty degrees above the ground.",
+          "ops": [
+            { "op": "write", "id": "g4", "at": "m1", "style": "note", "text": "Our throw: 20 m/s at 30° above the ground" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "kind": "concept",
+      "title": "Splitting the velocity",
+      "layout": "board-plus-figure",
+      "beats": [
+        {
+          "id": "s2b1",
+          "say": "Here is our throw drawn at the moment the ball leaves the ground. <mark name='m1'/>It starts with a speed we call u, and its direction makes an angle theta with the level ground.",
+          "ops": [
+            { "op": "write", "id": "t2", "at": "start", "style": "title", "text": "Splitting the velocity" },
+            {
+              "op": "diagram",
+              "id": "fig1",
+              "at": "m1",
+              "template": "projectile",
+              "params": { "u": 20, "theta_deg": 30, "show_components": false, "show_trajectory": false }
+            }
+          ]
+        },
+        {
+          "id": "s2b2",
+          "say": "The arrow is the launch velocity, and notice that it points partly forward and partly upward at the same time. <mark name='m1'/>So we replace this one slanted arrow with two simpler arrows, one along the ground and one straight up.",
+          "ops": [
+            { "op": "write", "id": "a1", "at": "start", "text": "Launch velocity u" },
+            {
+              "op": "diagram",
+              "id": "fig1",
+              "at": "m1",
+              "template": "projectile",
+              "params": { "u": 20, "theta_deg": 30, "show_components": true, "show_trajectory": false }
+            }
+          ]
+        },
+        {
+          "id": "s2b3",
+          "say": "The forward part of the velocity is u multiplied by cos theta. <mark name='m1'/>An easy way to remember it is that cos goes with the side touching the angle, and here that side lies along the ground.",
+          "ops": [
+            { "op": "math", "id": "eq1", "at": "start", "latex": "u_x = u\\cos\\theta" },
+            { "op": "highlight", "at": "m1", "target": "fig1", "part": "ux", "style": "circle" }
+          ]
+        },
+        {
+          "id": "s2b4",
+          "say": "The upward part of the velocity is u multiplied by sin theta. <mark name='m1'/>Sin goes with the side opposite the angle, which in our picture is the arrow standing straight up.",
+          "ops": [
+            { "op": "math", "id": "eq2", "at": "start", "latex": "u_y = u\\sin\\theta" },
+            { "op": "highlight", "at": "m1", "target": "fig1", "part": "uy", "style": "circle" }
+          ]
+        },
+        {
+          "id": "s2b5",
+          "say": "Now put in the numbers for our throw, a speed of twenty and an angle of thirty degrees. <mark name='m1'/>Twenty multiplied by cos thirty gives about seventeen point three metres per second in the forward direction.",
+          "ops": [
+            { "op": "math", "id": "eq3", "at": "m1", "latex": "u_x = 20\\cos 30^\\circ \\approx 17.3\\ \\text{m/s}" }
+          ],
+          "claims": [
+            {
+              "id": "c_ux",
+              "expr": "u * cos(theta)",
+              "given": { "u": "20 m/s", "theta": "30 deg" },
+              "result": "17.3 m/s",
+              "tolerance": 0.01,
+              "shown_in": "eq3"
+            }
+          ]
+        },
+        {
+          "id": "s2b6",
+          "say": "And twenty multiplied by sin thirty is exactly ten metres per second in the upward direction. <mark name='m1'/>Keep these two numbers in mind, because every step that follows uses one of them.",
+          "ops": [
+            { "op": "math", "id": "eq4", "at": "start", "latex": "u_y = 20\\sin 30^\\circ = 10\\ \\text{m/s}" },
+            { "op": "highlight", "at": "m1", "target": "eq4", "style": "box", "span": "10\\ \\text{m/s}" }
+          ],
+          "claims": [
+            {
+              "id": "c_uy",
+              "expr": "u * sin(theta)",
+              "given": { "u": "20 m/s", "theta": "30 deg" },
+              "result": "10 m/s",
+              "shown_in": "eq4"
+            }
+          ]
+        }
+      ],
+      "gate": {
+        "type": "mcq",
+        "prompt": "At the highest point of the flight, which part of the velocity is zero?",
+        "options": ["The forward part", "The upward part", "Both parts", "Neither part"],
+        "answer": 1,
+        "explain": "At the top the ball stops rising for an instant, so the upward part is zero. The forward part never changes.",
+        "on_wrong": ["s2r"]
+      }
+    },
+    {
+      "id": "s2r",
+      "kind": "remediation",
+      "title": "At the top of the path",
+      "layout": "board-plus-figure",
+      "beats": [
+        {
+          "id": "s2rb1",
+          "say": "Let us look closely at the top of the path. <mark name='m1'/>On the way up, gravity removes ten metres per second of upward speed in every second.",
+          "ops": [
+            { "op": "write", "id": "tr", "at": "start", "style": "title", "text": "At the top of the path" },
+            {
+              "op": "diagram",
+              "id": "figr",
+              "at": "start",
+              "template": "projectile",
+              "params": { "u": 20, "theta_deg": 30, "show_components": false, "show_trajectory": true, "show_max_height": true }
+            },
+            { "op": "write", "id": "r1", "at": "m1", "text": "Gravity slows the climb" }
+          ]
+        },
+        {
+          "id": "s2rb2",
+          "say": "So the upward part keeps shrinking until it reaches zero. <mark name='m1'/>That instant, when the ball is neither rising nor falling, is the highest point.",
+          "ops": [
+            { "op": "math", "id": "r2", "at": "start", "latex": "v_y = 0 \\text{ at the top}" },
+            { "op": "highlight", "at": "m1", "target": "figr", "part": "max_height", "style": "circle" }
+          ]
+        },
+        {
+          "id": "s2rb3",
+          "say": "But nothing pushes or pulls the ball sideways. <mark name='m1'/>So the forward part stays at seventeen point three the whole way, even at the very top.",
+          "ops": [
+            { "op": "math", "id": "r3", "at": "m1", "latex": "v_x = u_x \\text{ always}" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "kind": "concept",
+      "title": "Each direction has its own rule",
+      "layout": "two-column",
+      "beats": [
+        {
+          "id": "s3b1",
+          "say": "Now we treat the two directions completely separately, starting with the sideways one. <mark name='m1'/>If we ignore the air, no force acts sideways on the ball, so its sideways speed never changes.",
+          "ops": [
+            { "op": "write", "id": "t3", "at": "start", "style": "title", "text": "Each direction has its own rule" },
+            { "op": "write", "id": "h1", "at": "m1", "style": "heading", "text": "Sideways" }
+          ]
+        },
+        {
+          "id": "s3b2",
+          "say": "That makes the sideways distance very simple, just the sideways speed multiplied by the time. <mark name='m1'/>It is the same rule you would use for a car moving along a road at a steady speed.",
+          "ops": [
+            { "op": "math", "id": "e1", "at": "start", "latex": "x = u_x\\, t" }
+          ]
+        },
+        {
+          "id": "s3b3",
+          "say": "Up and down is different, because gravity pulls on the ball with a steady acceleration called g. <mark name='m1'/>In this lesson we take g as ten metres per second squared, always pointing down.",
+          "ops": [
+            { "op": "write", "id": "h2", "at": "start", "region": "side", "style": "heading", "text": "Up and down" },
+            { "op": "math", "id": "e2", "at": "m1", "region": "side", "latex": "g = 10\\ \\text{m/s}^2" }
+          ]
+        },
+        {
+          "id": "s3b4",
+          "say": "So the upward speed drops by g in every second of the flight. <mark name='m1'/>After a time t, the upward speed is the starting value u y, minus g multiplied by t.",
+          "ops": [
+            { "op": "math", "id": "e3", "at": "m1", "region": "side", "latex": "v_y = u_y - g\\,t" }
+          ]
+        },
+        {
+          "id": "s3b5",
+          "say": "The height follows the usual equation for steady acceleration, with u y as the starting speed. <mark name='m1'/>Look at both columns and notice that they share only one thing, which is the time t.",
+          "ops": [
+            { "op": "math", "id": "e4", "at": "start", "region": "side", "latex": "y = u_y\\,t - \\tfrac{1}{2} g\\,t^2" },
+            { "op": "highlight", "at": "m1", "target": "e4", "style": "underline" }
+          ]
+        },
+        {
+          "id": "s3b6",
+          "say": "Time is the bridge between the two motions, because both happen during the same flight. <mark name='m1'/>We find the time from the up and down motion first, and then use it in the sideways motion.",
+          "ops": [
+            { "op": "write", "id": "n1", "at": "m1", "style": "note", "text": "Time t links the two" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "kind": "example",
+      "title": "How long is it in the air?",
+      "layout": "board-plus-figure",
+      "beats": [
+        {
+          "id": "s4b1",
+          "say": "Let us find how long our ball stays in the air, which is called the time of flight. <mark name='m1'/>The ball starts on the ground, rises, and then comes back down to the same level.",
+          "ops": [
+            { "op": "write", "id": "t4", "at": "start", "style": "title", "text": "How long is it in the air?" },
+            {
+              "op": "diagram",
+              "id": "fig4",
+              "at": "m1",
+              "template": "projectile",
+              "params": { "u": 20, "theta_deg": 30, "show_components": false, "show_trajectory": true }
+            }
+          ]
+        },
+        {
+          "id": "s4b2",
+          "say": "Coming back to the ground means the height y has returned to zero. <mark name='m1'/>So we write the height equation with y equal to zero, and call the time of flight capital T.",
+          "ops": [
+            { "op": "math", "id": "f1", "at": "m1", "latex": "0 = u_y T - \\tfrac{1}{2} g T^2" }
+          ]
+        },
+        {
+          "id": "s4b3",
+          "say": "This equation has two answers, and one of them is T equal to zero, the moment of launch. <mark name='m1'/>The other answer is the landing, where T equals two times u y, divided by g.",
+          "ops": [
+            { "op": "math", "id": "f2", "at": "m1", "latex": "T = \\dfrac{2u_y}{g}" }
+          ]
+        },
+        {
+          "id": "s4b4",
+          "say": "Now put in ten for u y and ten for g. <mark name='m1'/>Two times ten, divided by ten, tells us the ball stays in the air for two seconds.",
+          "ops": [
+            { "op": "math", "id": "f3", "at": "m1", "latex": "T = \\dfrac{2 \\times 10}{10} = 2\\ \\text{s}" }
+          ],
+          "claims": [
+            {
+              "id": "c_t",
+              "expr": "2 * u_y / g",
+              "given": { "u_y": "10 m/s", "g": "10 m/s^2" },
+              "result": "2 s",
+              "shown_in": "f3"
+            }
+          ]
+        },
+        {
+          "id": "s4b5",
+          "say": "Here is a useful check that takes no extra work. <mark name='m1'/>The climb takes one second and the fall takes one second, because the path is the same shape on both sides.",
+          "ops": [
+            { "op": "erase", "at": "start", "target": "f1" },
+            { "op": "write", "id": "f4", "at": "m1", "style": "note", "text": "Up 1 s, down 1 s" }
+          ]
+        },
+        {
+          "id": "s4b6",
+          "say": "At the top, after one second, the upward speed has fallen to zero. <mark name='m1'/>That gives the greatest height as u y squared over two g, which comes to five metres for our throw.",
+          "ops": [
+            {
+              "op": "diagram",
+              "id": "fig4",
+              "at": "start",
+              "template": "projectile",
+              "params": { "u": 20, "theta_deg": 30, "show_components": false, "show_trajectory": true, "show_max_height": true }
+            },
+            { "op": "math", "id": "f5", "at": "m1", "latex": "H = \\dfrac{u_y^2}{2g} = 5\\ \\text{m}" }
+          ],
+          "claims": [
+            {
+              "id": "c_h",
+              "expr": "u_y^2 / (2 * g)",
+              "given": { "u_y": "10 m/s", "g": "10 m/s^2" },
+              "result": "5 m",
+              "shown_in": "f5"
+            }
+          ]
+        }
+      ],
+      "gate": {
+        "type": "numeric",
+        "prompt": "Another ball is thrown so that its upward part is 15 m/s. Take g = 10 m/s². How long is it in the air, in seconds?",
+        "answer_value": 3,
+        "tolerance": 0.05,
+        "unit": "s",
+        "explain": "T = 2 × 15 ÷ 10 = 3 s.",
+        "on_wrong": []
+      }
+    },
+    {
+      "id": "s5",
+      "kind": "example",
+      "title": "How far does it land?",
+      "layout": "board-plus-figure",
+      "beats": [
+        {
+          "id": "s5b1",
+          "say": "One question is left, and it is the one a footballer cares about most: how far away does the ball land? <mark name='m1'/>This sideways distance, measured along the ground, is called the range.",
+          "ops": [
+            { "op": "write", "id": "t5", "at": "start", "style": "title", "text": "How far does it land?" },
+            {
+              "op": "diagram",
+              "id": "fig5",
+              "at": "m1",
+              "template": "projectile",
+              "params": { "u": 20, "theta_deg": 30, "show_components": false, "show_trajectory": true, "show_range": true }
+            }
+          ]
+        },
+        {
+          "id": "s5b2",
+          "say": "Sideways, the ball moves at a steady seventeen point three metres per second, and nothing changes that. <mark name='m1'/>It keeps moving sideways for the whole two seconds that it is in the air.",
+          "ops": [
+            { "op": "math", "id": "p1", "at": "start", "latex": "u_x = 17.3\\ \\text{m/s}" },
+            { "op": "math", "id": "p2", "at": "m1", "latex": "T = 2\\ \\text{s}" }
+          ]
+        },
+        {
+          "id": "s5b3",
+          "say": "So the range is the sideways speed multiplied by the time of flight. <mark name='m1'/>Seventeen point three multiplied by two gives about thirty-four point six metres.",
+          "ops": [
+            { "op": "math", "id": "p3", "at": "start", "latex": "R = u_x\\,T" },
+            { "op": "math", "id": "p4", "at": "m1", "latex": "R = 17.3 \\times 2 \\approx 34.6\\ \\text{m}" },
+            { "op": "highlight", "at": 0.9, "target": "fig5", "part": "range", "style": "circle" }
+          ],
+          "claims": [
+            {
+              "id": "c_r",
+              "expr": "u_x * T",
+              "given": { "u_x": "17.3 m/s", "T": "2 s" },
+              "result": "34.6 m",
+              "shown_in": "p4"
+            }
+          ]
+        },
+        {
+          "id": "s5b4",
+          "say": "Notice the order in which we worked, because you will use it in every projectile question. <mark name='m1'/>The up and down motion gave us the time, and then the time gave us the range.",
+          "ops": [
+            { "op": "write", "id": "p5", "at": "m1", "style": "note", "text": "Vertical gives T, then T gives R" }
+          ]
+        },
+        {
+          "id": "s5b5",
+          "say": "A very common mistake is to use the full speed of twenty when working out the range. <mark name='m1'/>Only the forward part of the velocity carries the ball sideways, so only that part belongs here.",
+          "ops": [
+            { "op": "erase", "at": "start", "target": "p1" },
+            { "op": "erase", "at": "start", "target": "p2" },
+            { "op": "write", "id": "p6", "at": "m1", "text": "Use u cos θ, not u", "color": "warn" },
+            { "op": "highlight", "at": 0.9, "target": "p6", "style": "underline", "color": "warn" }
+          ]
+        },
+        {
+          "id": "s5b6",
+          "say": "The same mistake appears with height, where only the upward part of the velocity matters. <mark name='m1'/>So make it a habit: split the velocity first, and only then start calculating.",
+          "ops": [
+            { "op": "write", "id": "p7", "at": "m1", "style": "note", "text": "Split, then solve" }
+          ]
+        }
+      ],
+      "gate": {
+        "type": "mcq",
+        "prompt": "A ball is thrown at 10 m/s, 60° above the ground. Which speed carries it sideways?",
+        "options": ["10 m/s", "10 cos 60° = 5 m/s", "10 sin 60° ≈ 8.7 m/s", "Zero"],
+        "answer": 1,
+        "explain": "The forward part is u cos θ = 10 × 0.5 = 5 m/s.",
+        "on_wrong": []
+      }
+    },
+    {
+      "id": "s6",
+      "kind": "summary",
+      "title": "What to remember",
+      "layout": "full",
+      "beats": [
+        {
+          "id": "s6b1",
+          "say": "Let us collect everything we found, so you can carry it into the practice questions. <mark name='m1'/>A projectile is two independent motions that share one clock.",
+          "ops": [
+            { "op": "write", "id": "t6", "at": "start", "style": "title", "text": "What to remember" },
+            { "op": "write", "id": "w1", "at": "m1", "style": "heading", "text": "Two motions, one clock" }
+          ]
+        },
+        {
+          "id": "s6b2",
+          "say": "First, always split the launch velocity before doing anything else. <mark name='m1'/>The forward part is u cos theta, and the upward part is u sin theta.",
+          "ops": [
+            { "op": "math", "id": "w2", "at": "m1", "latex": "u_x = u\\cos\\theta \\qquad u_y = u\\sin\\theta" }
+          ]
+        },
+        {
+          "id": "s6b3",
+          "say": "Second, the time of flight comes from the up and down motion alone, and the sideways motion plays no part in it. <mark name='m1'/>For a ball that lands at the height it started from, it is two u sin theta over g.",
+          "ops": [
+            { "op": "math", "id": "w3", "at": "m1", "latex": "T = \\dfrac{2u\\sin\\theta}{g}" }
+          ]
+        },
+        {
+          "id": "s6b4",
+          "say": "Third, the greatest height uses only the upward part of the velocity, <mark name='m1'/>while the range is the forward part multiplied by the time of flight.",
+          "ops": [
+            { "op": "math", "id": "w4", "at": "m1", "latex": "H = \\dfrac{u^2\\sin^2\\theta}{2g} \\qquad R = u\\cos\\theta \\cdot T" }
+          ]
+        },
+        {
+          "id": "s6b5",
+          "say": "For our throw, that meant two seconds in the air, a greatest height of five metres, and a landing about thirty-four point six metres away.",
+          "ops": [
+            { "op": "highlight", "at": 0.15, "target": "w3", "style": "box" }
+          ]
+        },
+        {
+          "id": "s6b6",
+          "say": "Next, open the practice questions on projectile motion and try a few on your own. <mark name='m1'/>Begin each one the same way, by splitting the velocity into its two parts.",
+          "ops": [
+            { "op": "erase", "at": "start", "target": "w1" },
+            { "op": "write", "id": "w5", "at": "m1", "style": "note", "text": "Next: practice questions" }
+          ]
+        }
+      ]
+    }
+  ]
+}

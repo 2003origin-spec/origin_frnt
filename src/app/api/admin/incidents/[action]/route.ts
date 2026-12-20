@@ -51,6 +51,10 @@ const FLAG_KEYS = [
   "rankPredictor",
   "collegeCounselling",
   "studyMusic",
+  "lessons",
+  "lessonDoubts",
+  "lessonAsk",
+  "lessonVoice",
 ] as const;
 
 const RATE_LIMIT_MODES = ["relaxed", "normal", "strict", "lockdown"] as const;

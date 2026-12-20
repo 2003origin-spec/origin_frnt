@@ -517,6 +517,8 @@ export type ViewState =
   | 'mindmaps'
   // Origin Notes — V1/NOTES_PLAN.md.
   | 'notes'
+  // Lesson explainer catalog — allmd/LESSON_EXPLAINER_PLAN.md.
+  | 'lessons'
   // Student messaging (studentMessaging flag).
   | 'messages'
   // Rank Predictor (rankPredictor flag) — V1/PERCENTILE_PREDICTOR_PLAN.md.
@@ -535,6 +537,8 @@ export type OriginAiPageKind =
   | 'profile'
   | 'tasks'
   | 'doubt_solver'
+  | 'lesson'
+  | 'lesson_ask'
   | 'unknown';
 
 export type OriginAiPolicyMode = 'normal' | 'hint_only' | 'answer_blocked';

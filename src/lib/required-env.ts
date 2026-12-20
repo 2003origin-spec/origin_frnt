@@ -17,6 +17,7 @@ export interface RequiredEnvFlags {
   originNow: boolean;
   contest: boolean;
   studyMusic: boolean;
+  lessons: boolean;
 }
 
 interface Requirement {
@@ -52,6 +53,8 @@ const REQUIREMENTS: readonly Requirement[] = [
   // Study Music: tracks and licence proof live in the private bucket (signed links only).
   // Listed once: when originNow is on too, the line above already covers it.
   { names: ["R2_PRIVATE_BUCKET"], reason: "studyMusic on", when: (f) => f.studyMusic && !f.originNow },
+  // Lessons: narration lives in the private bucket (signed links only). Listed once, as above.
+  { names: ["R2_PRIVATE_BUCKET"], reason: "lessons on", when: (f) => f.lessons && !f.originNow && !f.studyMusic },
   // Contest: the draft/grading worker, and Vercel Cron's own bearer for the contest crons.
   { names: ["CONTEST_SERVICE_URL"], reason: "contest on", when: (f) => f.contest },
   { names: ["CONTEST_SERVICE_TOKEN"], reason: "contest on", when: (f) => f.contest },

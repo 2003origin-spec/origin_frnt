@@ -2,11 +2,13 @@
 import { Fragment, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { formatISTTime } from '@/lib/format-time';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
   ChevronLeft, Send, ImagePlus, Mic, MicOff,
   X, Pencil, Plus, Atom, Loader2,
   FlaskConical, Calculator, Leaf, PanelLeft, PanelLeftClose, Trash2,
-  Database, MessageCircle, ArrowRight, Lightbulb, Zap
+  Database, MessageCircle, ArrowRight, Lightbulb, Zap,
+  PlayCircle,
 } from 'lucide-react';
 import { useHighlightedText, clearHighlightedText, getHighlightedText, getPendingHighlightedText } from '@/features/origin-ai/highlight-capture';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -38,6 +40,8 @@ import { usePublishOriginAiPageContext } from '@/features/origin-ai/page-context
 import { FormattedMessage } from '@/components/origin-ai/FormattedMessage';
 import { ChatBackdrop } from '@/components/chat/ChatBackdrop';
 import { useQuota } from '@/context/QuotaContext';
+import { useIsNativeApp } from '@/components/native/NativePurchaseNotice';
+import { chapterLinkKey, useChapterLessonLinks } from '@/features/lesson/useChapterLessonLinks';
 import { useNotifications } from '@/context/NotificationContext';
 import { useAuth } from '@/context/AuthContext';
 import { isSubjectInMode } from '@/lib/study-mode';
@@ -145,9 +149,14 @@ function shouldUseProgressiveReveal(message: ChatMessageType): boolean {
 interface DoubtSolverProps {
   onBack: () => void;
   user: User;
+  /** The `lessons` flag, from the server: chapters with a narrated lesson get a link to it. */
+  lessonsEnabled?: boolean;
 }
 
-export default function DoubtSolver({ onBack, user }: DoubtSolverProps) {
+export default function DoubtSolver({ onBack, user, lessonsEnabled = false }: DoubtSolverProps) {
+  // Lessons are a website feature for now: no links inside the app shell.
+  const inNativeApp = useIsNativeApp();
+  const lessonLinks = useChapterLessonLinks(lessonsEnabled && !inNativeApp);
   const [sessions, setSessions] = useState<DoubtSession[]>([]);
   const [activeSession, setActiveSession] = useState<DoubtSession | null>(null);
   const [viewMode, setViewMode] = useState<'selection' | 'chapter' | 'chat'>('selection');
@@ -900,6 +909,7 @@ export default function DoubtSolver({ onBack, user }: DoubtSolverProps) {
             chapters={chapters}
             loading={chaptersLoading}
             onSelectChapter={handleSelectChapter}
+            lessonLinks={lessonLinks}
             onBack={() => {
               setViewMode('selection');
               setSelectedSubject(null);
@@ -1802,12 +1812,15 @@ function ChapterSelectionView({
   loading,
   onSelectChapter,
   onBack,
+  lessonLinks,
 }: {
   subject: SubjectKey;
   chapters: ChapterItem[];
   loading: boolean;
   onSelectChapter: (chapter: ChapterItem) => void;
   onBack: () => void;
+  /** Chapter key → lesson link, for chapters that have a narrated lesson. */
+  lessonLinks: Record<string, string>;
 }) {
   const subjectName = SUBJECT_DISPLAY[subject];
   const subjectColors: Record<SubjectKey, { accent: string; bg: string; border: string; badge: string }> = {
@@ -1832,13 +1845,15 @@ function ChapterSelectionView({
     );
   }
 
-  const renderChapterCard = (chapter: ChapterItem) => (
+  const renderChapterCard = (chapter: ChapterItem) => {
+    const lessonHref = lessonLinks[chapterLinkKey(chapter.name)];
+    return (
+    <div key={chapter.name} className="flex flex-col gap-1.5">
     <motion.button
-      key={chapter.name}
       whileHover={{ scale: 1.02, y: -2 }}
       whileTap={{ scale: 0.98 }}
       onClick={() => onSelectChapter(chapter)}
-      className={`p-4 sm:p-5 rounded-2xl bg-gradient-to-br ${colors.bg} border ${colors.border} transition-all text-left group shadow-sm hover:shadow-lg`}
+      className={`flex-1 p-4 sm:p-5 rounded-2xl bg-gradient-to-br ${colors.bg} border ${colors.border} transition-all text-left group shadow-sm hover:shadow-lg`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
@@ -1848,7 +1863,18 @@ function ChapterSelectionView({
         <ArrowRight className={`w-4 h-4 ${colors.accent} opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all flex-shrink-0 mt-0.5`} />
       </div>
     </motion.button>
-  );
+    {lessonHref && (
+      <Link
+        href={lessonHref}
+        className={`inline-flex min-h-12 items-center gap-2 self-start rounded-full px-3 text-sm font-semibold ${colors.accent} hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+      >
+        <PlayCircle className="h-4 w-4" aria-hidden="true" />
+        Watch the lesson
+      </Link>
+    )}
+    </div>
+    );
+  };
 
   return (
     <div className="flex-1 h-full w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 sm:py-8 overflow-y-auto custom-scrollbar">

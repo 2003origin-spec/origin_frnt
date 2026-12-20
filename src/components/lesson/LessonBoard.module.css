@@ -1,0 +1,317 @@
+/*
+ * Lesson explainer — the board (allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 1).
+ *
+ * A fixed 4:3 surface. Every size inside is in container-width units (cqw),
+ * so the board is the same picture on every screen: same line breaks, same
+ * proportions, only bigger or smaller. The line budgets in
+ * src/lib/lesson/layout-budget.ts assume the sizes below; change them together.
+ *
+ * Handwriting is the second sanctioned use of the notes handwriting face
+ * (the first is the note body, NotesMarkdown.module.css). It is scoped to the
+ * board; controls, captions and cards stay in the UI type.
+ * Colours come from the theme tokens, so light, dark and the teacher theme
+ * all work: paper in light, true black in dark.
+ */
+
+.frame {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md, 18px);
+  overflow: hidden;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  isolation: isolate;
+  /* Inks for everything drawn on the board, the annotations and the pen included. */
+  --ink: hsl(var(--foreground));
+  --accent-ink: hsl(var(--primary));
+  --warn-ink: hsl(var(--destructive));
+  --good-ink: hsl(var(--success));
+  --muted-ink: hsl(var(--muted-foreground));
+}
+
+:global(.dark) .frame {
+  background: hsl(var(--background));
+}
+
+.board {
+  --body-size: 4.4cqw;
+  --line: 1.7;
+  position: absolute;
+  inset: 0;
+  padding: 3cqw;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font-family: var(--font-lesson-hand), 'Segoe Print', 'Bradley Hand', cursive;
+  font-size: var(--body-size);
+  line-height: var(--line);
+  /* Nothing on the board may paint outside it. */
+  contain: layout paint;
+}
+
+.titleRegion {
+  flex: 0 0 9cqw;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-size: 5.3cqw;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--accent-ink);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  gap: 3cqw;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.layout_two_column .body {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.layout_board_plus_figure .body {
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  gap: 2cqw;
+}
+
+.region {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* The safety net: a region that would spill shrinks its type a little. */
+  font-size: calc(var(--body-size) * var(--fit, 1));
+}
+
+.layout_two_column .side {
+  border-left: 0.25cqw dashed hsl(var(--border));
+  padding-left: 2.6cqw;
+}
+
+.figureRegion {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.figure {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: visible;
+}
+
+/* ── Elements ─────────────────────────────────────────────────────────── */
+
+.el {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  will-change: clip-path;
+}
+
+.write {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The handwriting face draws "1" like "I"; digits use the UI type. */
+.num {
+  font-family: var(--font-sans, ui-sans-serif), system-ui, sans-serif;
+  font-size: 0.9em;
+  font-weight: 600;
+  font-style: normal;
+}
+
+.style_heading {
+  font-size: 1.12em;
+  font-weight: 700;
+  line-height: calc(var(--line) * 1.25 / 1.12);
+  color: var(--accent-ink);
+}
+
+.style_bullet {
+  padding-left: 1.1em;
+  text-indent: -1.1em;
+}
+
+.style_bullet::before {
+  content: '•';
+  display: inline-block;
+  width: 1.1em;
+  text-indent: 0;
+  text-align: center;
+  color: var(--accent-ink);
+}
+
+.style_note {
+  color: var(--muted-ink);
+  font-style: italic;
+}
+
+.style_answer {
+  margin-top: 0.25em;
+  padding: 0.05em 0.5em;
+  border: 0.35cqw solid var(--accent-ink);
+  border-radius: 1.4cqw;
+  font-weight: 700;
+}
+
+.math {
+  /* KaTeX keeps its own faces and scales itself by 1.21; this brings a formula
+     to the weight of the handwriting. `--mfit` is the width safety net. */
+  font-size: calc(0.7em * var(--mfit, 1));
+  line-height: 1.2;
+  padding: 0.36em 0;
+  white-space: nowrap;
+}
+
+.math :global(.katex-display) {
+  margin: 0;
+  text-align: left;
+}
+
+.math :global(.katex-display > .katex) {
+  text-align: left;
+}
+
+.mathInline {
+  padding: 0.1em 0;
+}
+
+.chem,
+.image {
+  height: calc(var(--line) * 3em);
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.chem :global(svg),
+.image img {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+
+.chemLabel {
+  font-size: 0.85em;
+  color: var(--muted-ink);
+}
+
+.mathError {
+  font-family: var(--font-mono, ui-monospace), monospace;
+  font-size: 0.7em;
+  color: var(--warn-ink);
+}
+
+.c_ink {
+  color: var(--ink);
+}
+.c_accent {
+  color: var(--accent-ink);
+}
+.c_warn {
+  color: var(--warn-ink);
+}
+.c_good {
+  color: var(--good-ink);
+}
+.c_muted {
+  color: var(--muted-ink);
+}
+
+/* ── Figure (one shared 1000 × 750 box) ───────────────────────────────── */
+
+.stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.thin {
+  stroke-width: 4;
+}
+
+.dashed {
+  stroke-dasharray: 16 14;
+}
+
+.fill {
+  fill: currentColor;
+  fill-opacity: 0.12;
+}
+
+.label {
+  fill: currentColor;
+  stroke: none;
+  font-family: var(--font-lesson-hand), 'Segoe Print', 'Bradley Hand', cursive;
+  font-size: 60px;
+  font-weight: 700;
+}
+
+.labelSmall {
+  font-size: 48px;
+}
+
+/* ── Annotations and the pen ──────────────────────────────────────────── */
+
+.highlights {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.highlight {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.92;
+}
+
+.pen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4.2cqw;
+  height: 4.2cqw;
+  margin: -3.9cqw 0 0 -0.2cqw;
+  color: var(--accent-ink);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.pen svg {
+  width: 100%;
+  height: 100%;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pen {
+    display: none;
+  }
+}

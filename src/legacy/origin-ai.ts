@@ -44,6 +44,8 @@ export type OriginAiPageKind =
   | "profile"
   | "tasks"
   | "doubt_solver"
+  | "lesson"
+  | "lesson_ask"
   | "unknown";
 
 export type OriginAiPolicyMode = "normal" | "hint_only" | "answer_blocked";

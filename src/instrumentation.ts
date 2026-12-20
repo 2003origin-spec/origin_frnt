@@ -23,6 +23,7 @@ export async function register(): Promise<void> {
     originNow: isFeatureEnabled("originNow"),
     contest: isFeatureEnabled("contest"),
     studyMusic: isFeatureEnabled("studyMusic"),
+    lessons: isFeatureEnabled("lessons"),
   });
   const line = requiredEnvLogLine(status);
   if (!line) return;
