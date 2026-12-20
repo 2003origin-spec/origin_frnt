@@ -119,6 +119,7 @@ test('lesson jobs end to end on a throwaway DB', { skip }, async () => {
   assert.equal(payload.lesson.chapterName, 'Motion in a Plane');
   assert.equal(payload.version.audioPrefix, prefix);
   assert.equal(payload.input.focus, 'Projectile motion');
+  assert.deepEqual((sent as unknown as { costSoFar: unknown }).costSoFar, {}, 'a first run starts with nothing spent');
   const runId = payload.runId;
   // A claim while the lease is live wins nothing.
   assert.equal(await jobs.claimJob(jobId), null);
@@ -197,11 +198,15 @@ test('lesson jobs end to end on a throwaway DB', { skip }, async () => {
   const v2 = revoice.job.versionId as string;
   const claimed = await jobs.claimJob(revoice.job.id);
   assert.ok(claimed?.run_id);
-  await call({ action: 'fail', jobId: revoice.job.id, runId: claimed.run_id, code: 'tts_failed', detail: 'Google TTS refused the voice.' });
+  const spent = { inputTokens: 56_350, outputTokens: 900, calls: 12 };
+  await call({ action: 'fail', jobId: revoice.job.id, runId: claimed.run_id, code: 'tts_failed', detail: 'Google TTS refused the voice.', cost: spent });
   assert.equal((await jobs.findJob(revoice.job.id))?.status, 'failed');
   assert.equal((await pool().query(`SELECT status FROM lessons.lesson_versions WHERE id = $1`, [v2])).rows[0].status, 'rejected');
   await expectCode(admin.getVersionForAdmin(v2), 'still_generating');
   const retried = await admin.retryJobForAdmin(adminId, revoice.job.id);
+  // The retry's run is told what the failed run spent, so its reports add to it instead of erasing it.
+  const retryPayload = await jobs.jobPayload((await jobs.findJob(revoice.job.id))!);
+  assert.deepEqual(retryPayload.costSoFar, spent);
   assert.equal(retried.job.status, 'queued');
   assert.equal(retried.job.attempts, 0);
   assert.equal((await pool().query(`SELECT status FROM lessons.lesson_versions WHERE id = $1`, [v2])).rows[0].status, 'draft');

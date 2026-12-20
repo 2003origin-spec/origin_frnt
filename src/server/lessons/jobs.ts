@@ -372,6 +372,9 @@ export async function jobPayload(job: JobRow): Promise<Record<string, unknown>> 
     version: v ? { id: v.id, version: v.version, lang: v.lang, audioPrefix: v.audio_prefix } : null,
     input: job.input,
     artifacts: job.artifacts,
+    // What earlier runs of this job spent. Each run reports a running total that replaces the
+    // stored one, so the worker starts counting from here; a retry then adds to it.
+    costSoFar: job.cost ?? {},
   };
 }
 
