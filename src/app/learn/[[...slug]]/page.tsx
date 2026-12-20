@@ -71,7 +71,12 @@ async function LearnGate({ params, searchParams }: PageProps) {
   const user = await getServerFrontendUser();
   if (!user) redirect('/');
 
-  if (slug.length === 0) return <LearnCatalogClient />;
+  if (slug.length === 0) {
+    // The way into Ask mode, once it is on and this student may use board answers.
+    const askEnabled =
+      (await isFeatureEnabledRuntime('lessonAsk')) && (await boardAnswersAllowed(user)).board;
+    return <LearnCatalogClient askEnabled={askEnabled} />;
+  }
   if (slug.length !== 1) notFound();
 
   if (slug[0] === 'dev' && process.env.NODE_ENV !== 'production') {

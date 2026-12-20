@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Lock, PlayCircle } from 'lucide-react';
+import { CheckCircle2, Lock, PenLine, PlayCircle } from 'lucide-react';
 
 import { LessonApiError, fetchLessons } from '@/features/lesson/lesson-client';
 import { LESSON_SUBJECTS } from '@/lib/lesson/board-script';
@@ -84,7 +84,7 @@ export function groupLessons(
   }));
 }
 
-export function LessonCatalog() {
+export function LessonCatalog({ askEnabled = false }: { askEnabled?: boolean }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [classLevel, setClassLevel] = useState<number | null>(null);
   const [subject, setSubject] = useState<LessonSubject | null>(null);
@@ -131,10 +131,24 @@ export function LessonCatalog() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-8">
-      <h1 className="font-display text-3xl leading-tight font-bold">Lessons</h1>
-      <p className="text-muted-foreground mt-1 text-base">
-        Short lessons written out on a board, with quick checks as you go.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl leading-tight font-bold">Lessons</h1>
+          <p className="text-muted-foreground mt-1 text-base">
+            Short lessons written out on a board, with quick checks as you go.
+          </p>
+        </div>
+        {/* Ask mode, once TEACHER_LAUNCH_LESSON_ASK is on (decided on the server). */}
+        {askEnabled && (
+          <Link
+            href="/learn/ask"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-primary inline-flex min-h-12 items-center gap-2 rounded-full px-5 text-base font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <PenLine className="size-4" aria-hidden="true" />
+            Explain on board
+          </Link>
+        )}
+      </div>
 
       {load.kind === 'loading' && (
         <p className="text-muted-foreground mt-8 text-base" role="status">
