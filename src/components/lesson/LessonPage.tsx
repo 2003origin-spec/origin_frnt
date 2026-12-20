@@ -25,7 +25,7 @@ import {
   sendLessonEvents,
 } from '@/features/lesson/lesson-client';
 import { trackEvent } from '@/lib/analytics';
-import type { LessonManifest, PracticePick } from '@/lib/lesson/lesson-api';
+import type { LessonLang, LessonManifest, PracticePick } from '@/lib/lesson/lesson-api';
 import { buildTimelines } from '@/lib/lesson/timeline';
 
 import { LessonPlayer, type LessonPlayerEvent, type LessonPosition } from './LessonPlayer';
@@ -55,6 +55,7 @@ export function LessonPage({
   /** The student may also ask by voice (lessonVoice, and Ori's own toggle). */
   voiceEnabled?: boolean;
 }) {
+  const [selectedLang, setSelectedLang] = useState<LessonLang>('en-IN');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [audio, setAudio] = useState<Record<string, string>>({});
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function LessonPage({
 
   useEffect(() => {
     const abort = new AbortController();
-    fetchLessonManifest(slug, 'en-IN', abort.signal)
+    fetchLessonManifest(slug, selectedLang, abort.signal)
       .then((next) => {
         manifestRef.current = next;
         furthest.current = next.progress?.furthestMs ?? 0;
@@ -96,7 +97,7 @@ export function LessonPage({
           });
       });
     return () => abort.abort();
-  }, [slug]);
+  }, [slug, selectedLang]);
 
   // Fresh narration links a little before the old ones expire.
   useEffect(() => {
@@ -104,7 +105,7 @@ export function LessonPage({
     const wait = new Date(expiresAt).getTime() - Date.now() - REFRESH_LINKS_BEFORE_MS;
     const timer = setTimeout(
       () => {
-        fetchLessonManifest(slug)
+        fetchLessonManifest(slug, manifestRef.current?.version.lang ?? selectedLang)
           .then((next) => {
             setAudio(next.audio);
             setExpiresAt(next.audioExpiresAt);
@@ -114,7 +115,7 @@ export function LessonPage({
       Math.max(5_000, wait)
     );
     return () => clearTimeout(timer);
-  }, [expiresAt, slug]);
+  }, [expiresAt, slug, selectedLang]);
 
   const save = useCallback((completed: boolean, keepalive = false) => {
     const current = manifestRef.current;
@@ -212,16 +213,56 @@ export function LessonPage({
       : null;
   }, [manifest]);
 
+  const availableLangs = manifest?.availableLangs ?? (manifest ? [manifest.version.lang] : []);
+  const activeLang = manifest?.version.lang ?? selectedLang;
+
   return (
     // The back link sits above the player, so the player has that much less height to fit in.
     <div className="mx-auto w-full max-w-5xl [--lesson-chrome:19.5rem]">
-      <Link
-        href="/learn"
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-primary mb-2 inline-flex min-h-12 items-center gap-2 rounded-full px-3 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        All lessons
-      </Link>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href="/learn"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-primary inline-flex min-h-12 items-center gap-2 rounded-full px-3 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          All lessons
+        </Link>
+
+        {availableLangs.length > 1 && (
+          <div
+            className="bg-surface-1 border-border inline-flex items-center rounded-full border p-1"
+            role="group"
+            aria-label="Lesson language"
+          >
+            {(['en-IN', 'hi-Latn'] as const)
+              .filter((code) => availableLangs.includes(code))
+              .map((code) => {
+                const active = activeLang === code;
+                const label = code === 'en-IN' ? 'English' : 'Hinglish';
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (code === activeLang) return;
+                      save(false);
+                      setLoad({ kind: 'loading' });
+                      setSelectedLang(code);
+                    }}
+                    className={`focus-visible:ring-primary min-h-9 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                      active
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+          </div>
+        )}
+      </div>
 
       {load.kind === 'loading' && (
         <div
