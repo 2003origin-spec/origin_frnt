@@ -13,6 +13,10 @@ import { WORKER_BODY_MAX_BYTES, handleWorkerAction, workerTokenMatches } from '@
  * CSRF-exempt by the /api/internal/ prefix; no session is ever read here.
  */
 
+// A `yield` sends the job's next part from inside after(), which waits for the worker's answer
+// (the worker runs that part in its request), exactly as starting a job does.
+export const maxDuration = 800;
+
 export async function POST(request: NextRequest) {
   if (!workerTokenMatches(request.headers.get('authorization'))) {
     return NextResponse.json({ detail: 'Invalid worker token.', code: 'unauthorized' }, { status: 401 });

@@ -45,9 +45,16 @@ export type CheckProfile = 'lesson' | 'fragment';
 export const MAX_SPOKEN_CHARS = 240;
 export const MAX_SENTENCES = 2;
 export const MAIN_SCENES_MIN = 6;
-export const MAIN_SCENES_MAX = 12;
+/** Sixteen scenes of about two minutes is a 30-minute lesson, the longest the pipeline writes. */
+export const MAIN_SCENES_MAX = 16;
 export const SCENE_MIN_MS = 60_000;
 export const SCENE_MAX_MS = 150_000;
+/**
+ * The longest lesson, by estimate. A lesson's length and a student's place in it
+ * are stored up to 60 minutes (LESSON_MAX_POSITION_MS); the gap is room for a
+ * voice that reads slower than the estimate.
+ */
+export const LESSON_MAX_MS = 50 * 60_000;
 
 function duplicates(values: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -159,6 +166,12 @@ function checkScene(
               );
             if (problem === 'unbalanced')
               error('span_braces', opPath, `"${op.span}" has unpaired braces.`);
+            if (problem === 'command')
+              error(
+                'span_command',
+                opPath,
+                `"${op.span}" starts or ends inside a command name of "${op.target}". Name whole symbols.`
+              );
           }
         }
         if (op.part) {
@@ -250,11 +263,21 @@ function checkScene(
   }
 
   for (const [region, use] of Object.entries(sceneRegionUse(scene))) {
-    if (use && use.peak > use.budget + 1e-9) {
+    if (!use) continue;
+    const needs = Math.ceil(use.peak * 10) / 10;
+    if (use.peak > use.limit + 1e-9) {
+      // Past what the board can show even with its type shrunk as far as it goes.
       error(
         'region_overflow',
         `${at}.regions.${region}`,
-        `The ${region} region holds ${use.budget} lines; this scene needs about ${Math.ceil(use.peak * 10) / 10}. Erase or clear something, or split the scene.`
+        `The ${region} region shows ${use.limit} lines at most; this scene needs about ${needs}. Erase or clear something, or split the scene.`
+      );
+    } else if (use.peak > use.budget + 1e-9) {
+      // It fits, in smaller type: the reviewer should know, the author need not be stopped.
+      warn(
+        'region_tight',
+        `${at}.regions.${region}`,
+        `The ${region} region holds ${use.budget} lines at full size; this scene needs about ${needs}, so its type shrinks to fit.`
       );
     }
   }
@@ -390,6 +413,14 @@ export function checkBoardScript(
     }
     if (main.some((s) => s.kind === 'answer')) {
       error('scene_kind', 'scenes', 'The "answer" kind is for live replies, not for a lesson.');
+    }
+    const totalMs = main.reduce((sum, scene) => sum + buildSceneTimeline(scene).durationMs, 0);
+    if (totalMs > LESSON_MAX_MS) {
+      error(
+        'lesson_long',
+        'scenes',
+        `A lesson runs ${LESSON_MAX_MS / 60_000} minutes at most; this one is about ${Math.round(totalMs / 60_000)} by estimate. Shorten the longest scenes.`
+      );
     }
   }
 

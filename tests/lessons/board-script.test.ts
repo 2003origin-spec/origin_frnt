@@ -263,21 +263,37 @@ test('a diagram part must exist on that template', () => {
   assert.deepEqual(codes(part('normal')), ['part_unknown']);
 });
 
-test('a scene that needs more lines than its region holds is refused', () => {
-  const lines = Array.from({ length: 10 }, (_, i) => ({
+test('a region past its budget shrinks its type, which is a warning; past what the board can show is refused', () => {
+  const lines = Array.from({ length: 11 }, (_, i) => ({
     op: 'write' as const,
     id: `w${i}`,
     at: 'start' as const,
     text: `Line number ${i}`,
   }));
-  const crowded = fragment({
-    beats: [
-      { id: 'b1', say: 'A lot of writing.', ops: lines.slice(0, 8) },
-      { id: 'b2', say: 'And more.', ops: lines.slice(8) },
-    ],
-  });
+  const scene = (count: number) =>
+    fragment({
+      beats: [
+        { id: 'b1', say: 'A lot of writing.', ops: lines.slice(0, 8) },
+        { id: 'b2', say: 'And more.', ops: lines.slice(8, count) },
+      ],
+    });
+  const warnings = (script: BoardScript) =>
+    checkBoardScript(script, 'fragment')
+      .filter((issue) => issue.level === 'warning')
+      .map((issue) => issue.code);
+
+  // Eight lines fit at full size. Ten fit once the region shrinks its type to 80%
+  // (LessonBoard's RegionBox): the lesson plays, and the reviewer is told.
+  const tight = scene(10);
+  assert.deepEqual(codes(tight), []);
+  assert.deepEqual(warnings(tight), ['region_tight']);
+  assert.deepEqual(sceneRegionUse(tight.scenes[0]).main, { peak: 10, budget: 8, limit: 10 });
+  assert.deepEqual(warnings(scene(8)), []);
+
+  // Eleven would spill off the board.
+  const crowded = scene(11);
   assert.deepEqual(codes(crowded), ['region_overflow']);
-  assert.equal(sceneRegionUse(crowded.scenes[0]).main?.peak, 10);
+  assert.equal(sceneRegionUse(crowded.scenes[0]).main?.peak, 11);
 
   // Clearing first makes room.
   const cleared = fragment({
@@ -291,6 +307,7 @@ test('a scene that needs more lines than its region holds is refused', () => {
     ],
   });
   assert.deepEqual(codes(cleared), []);
+  assert.deepEqual(warnings(cleared), []);
 });
 
 test('a formula KaTeX cannot read is an error, and so is a plot that is not y = f(x)', () => {
@@ -380,4 +397,79 @@ test('board maths wraps spans and trusts nothing else', () => {
   assert.equal(renderBoardMath('\\ce{H2O}', { display: true, strict: true }).ok, true);
   assert.equal(spanProblem('a + a', 'a'), 'ambiguous');
   assert.equal(latexVisibleLength('u_x = 20\\cos 30^\\circ \\approx 17.3\\ \\text{m/s}'), 17);
+});
+
+// ─── Rules tightened or loosened with the mender (plan §17) ─────────────────
+
+test('sentences: an abbreviation, a decimal point and a row of dots do not end one', () => {
+  const cases: Array<[string, number]> = [
+    ['Take two charges, e.g. an electron and a proton.', 1],
+    ['The force is large, i.e. it dominates gravity. Now look at the sign.', 2],
+    ['Look at Fig. 2 and Eq. 1 now. They match.', 2],
+    ['Wait... what just happened? Let us see.', 2],
+    ['One. Two. Three.', 3],
+    ['It is 3.5 m long. Fine', 2],
+    ['and so on, etc.', 1],
+    ['', 0],
+  ];
+  for (const [text, count] of cases) assert.equal(countSentences(text), count, text);
+  // A beat of two sentences with an abbreviation in it is no longer refused as three.
+  const beat = fragment({
+    beats: [{ id: 'b1', say: 'Take two charges, e.g. an electron and a proton. They attract.', ops: [] }],
+  });
+  assert.deepEqual(codes(beat), []);
+});
+
+test('a highlight may not name part of a command, which would break the formula when wrapped', () => {
+  assert.equal(spanProblem('\\alpha + b', 'lpha'), 'command');
+  assert.equal(spanProblem('x \\cdot y', 'x \\c'), 'command');
+  assert.equal(spanProblem('\\alpha + b', '\\alpha'), null);
+  assert.equal(spanProblem('a \\\\ bc', 'bc'), null, 'letters after a line break are not a command');
+  assert.deepEqual(wrapSpans('\\alpha + b', ['lpha']), { latex: '\\alpha + b', keys: [null] });
+  const script = fragment({
+    beats: [
+      {
+        id: 'b1',
+        say: 'A formula.',
+        ops: [
+          { op: 'math', id: 'eq1', at: 'start', latex: '\\alpha + b' },
+          { op: 'highlight', at: 1, target: 'eq1', style: 'box', span: 'lpha' },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(codes(script), ['span_command']);
+});
+
+test('board text with line breaks takes a line for each', () => {
+  const one = fragment({ beats: [{ id: 'b1', say: 'Text.', ops: [{ op: 'write', id: 'w1', at: 'start', text: 'a short line' }] }] });
+  assert.equal(sceneRegionUse(one.scenes[0]).main?.peak, 1);
+  const three = fragment({ beats: [{ id: 'b1', say: 'Text.', ops: [{ op: 'write', id: 'w1', at: 'start', text: 'one\ntwo\nthree' }] }] });
+  assert.equal(sceneRegionUse(three.scenes[0]).main?.peak, 3);
+});
+
+test('a board title may run to two lines, which the title strip shrinks to fit', () => {
+  const titled = (text: string) =>
+    fragment({ beats: [{ id: 'b1', say: 'A title.', ops: [{ op: 'write', id: 't1', at: 'start', style: 'title', text }] }] });
+  assert.deepEqual(sceneRegionUse(titled('x'.repeat(34)).scenes[0]).title, { peak: 1, budget: 1, limit: 2 });
+  assert.deepEqual(codes(titled('x'.repeat(68))), []);
+  assert.deepEqual(codes(titled('x'.repeat(69))), ['region_overflow']);
+});
+
+test('a lesson longer than its length can be stored is refused, in the lesson profile only', () => {
+  const long = fixture() as BoardScript;
+  const beat = { ...long.scenes[0].beats[0], say: 'x'.repeat(239) + '.', ops: [] };
+  const main = long.scenes.filter((scene) => scene.kind !== 'remediation');
+  // Sixteen scenes of twenty-four full beats: over an hour and a half.
+  const scenes: Scene[] = Array.from({ length: 16 }, (_, s) => ({
+    ...main[0],
+    id: `s${s + 1}`,
+    gate: undefined,
+    beats: Array.from({ length: 24 }, (_, b) => ({ ...beat, id: `s${s + 1}b${b + 1}`, claims: undefined })),
+  }));
+  const script = JSON.parse(JSON.stringify({ ...long, scenes })) as BoardScript;
+  const lessonErrors = checkBoardScript(script, 'lesson').filter((issue) => issue.level === 'error');
+  assert.deepEqual(lessonErrors.map((issue) => issue.code), ['lesson_long']);
+  assert.match(lessonErrors[0].message, /50 minutes at most/u);
+  assert.deepEqual(codes(script, 'fragment'), []);
 });

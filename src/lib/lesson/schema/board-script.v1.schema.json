@@ -81,7 +81,7 @@
     },
     "scenes": {
       "minItems": 1,
-      "maxItems": 24,
+      "maxItems": 48,
       "type": "array",
       "items": {
         "type": "object",
@@ -116,7 +116,7 @@
           },
           "beats": {
             "minItems": 1,
-            "maxItems": 14,
+            "maxItems": 24,
             "type": "array",
             "items": {
               "type": "object",
@@ -131,7 +131,7 @@
                   "maxLength": 480
                 },
                 "ops": {
-                  "maxItems": 8,
+                  "maxItems": 16,
                   "type": "array",
                   "items": {
                     "oneOf": [

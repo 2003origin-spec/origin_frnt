@@ -1,8 +1,9 @@
 /**
  * Lesson explainer — runtime schema ensure for the `lessons` schema (USER database).
  *
- * Mirrors src/db/migrations/20261215_lessons_core.sql statement for statement;
- * tests/lessons/lessons-schema.test.ts pins the two together. Like Notes,
+ * Mirrors src/db/migrations/20261215_lessons_core.sql, 20261220_lessons_jobs.sql
+ * and 20261221_lessons_job_steps.sql statement for statement;
+ * tests/lessons/lessons-schema.test.ts pins them together. Like Notes,
  * Origin NOW and Study Music, the migration is NOT in the prebuild allowlist
  * (scripts/run-migrations.mjs): prod gets the schema the first time
  * /admin/lessons or a lessons API is used, or by running the SQL by hand on
@@ -145,6 +146,15 @@ export const LESSONS_JOBS_SCHEMA_DDL: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS lesson_jobs_lesson_idx ON lessons.generation_jobs (lesson_id, created_at)`,
 ];
 
+export const LESSONS_JOB_STEPS_MIGRATION_ID = '20261221_lessons_job_steps';
+export const LESSONS_JOB_STEPS_MIGRATION_NAME =
+  'lesson explainer — generation_jobs.steps (a long job runs in parts)';
+
+/** A long job runs in parts (src/db/migrations/20261221_lessons_job_steps.sql). */
+export const LESSONS_JOB_STEPS_SCHEMA_DDL: readonly string[] = [
+  `ALTER TABLE lessons.generation_jobs ADD COLUMN IF NOT EXISTS steps INTEGER NOT NULL DEFAULT 0 CHECK (steps BETWEEN 0 AND 1000)`,
+];
+
 function pool() {
   const p = getUserPostgresPool();
   if (!p) throw new Error('USER_DATABASE_URL is not configured');
@@ -163,7 +173,7 @@ export async function ensureLessonsSchema(): Promise<void> {
         await client.query('BEGIN');
         // One shared lock for all runtime DDL (see src/server/schema-lock.ts).
         await client.query('SELECT pg_advisory_xact_lock($1)', [SCHEMA_DDL_LOCK_ID]);
-        for (const statement of [...LESSONS_SCHEMA_DDL, ...LESSONS_JOBS_SCHEMA_DDL]) {
+        for (const statement of [...LESSONS_SCHEMA_DDL, ...LESSONS_JOBS_SCHEMA_DDL, ...LESSONS_JOB_STEPS_SCHEMA_DDL]) {
           await client.query(statement);
         }
         // ensureUserSchema() creates `app` but not the ledger table on a fresh DB.
@@ -181,6 +191,10 @@ export async function ensureLessonsSchema(): Promise<void> {
         await client.query(
           'INSERT INTO app.migrations (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
           [LESSONS_JOBS_MIGRATION_ID, LESSONS_JOBS_MIGRATION_NAME]
+        );
+        await client.query(
+          'INSERT INTO app.migrations (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
+          [LESSONS_JOB_STEPS_MIGRATION_ID, LESSONS_JOB_STEPS_MIGRATION_NAME]
         );
         await client.query('COMMIT');
         globalThis.__originLessonsSchemaEnsured = true;

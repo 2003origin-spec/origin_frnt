@@ -38,10 +38,10 @@ export const LESSON_FEEDBACK_MAX = 500;
 
 /** A student's signed narration links last this long (as Study Music's do). */
 export const LESSON_AUDIO_LINK_SECONDS = 3600;
-/** An admin preview's links. */
-export const LESSON_PREVIEW_LINK_SECONDS = 300;
+/** An admin preview's links. The review desk renews them every few minutes while a version is open. */
+export const LESSON_PREVIEW_LINK_SECONDS = 900;
 export const LESSON_EVENTS_PER_REQUEST = 20;
-/** No lesson position is ever further than this (a 15-minute lesson with room to spare). */
+/** No lesson position is ever further than this (a 30-minute lesson with room to spare). */
 export const LESSON_MAX_POSITION_MS = 60 * 60 * 1000;
 
 export type LessonLang = (typeof LESSON_LANGS)[number];

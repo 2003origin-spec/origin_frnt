@@ -21,6 +21,20 @@ import { z } from 'zod';
 
 export const BOARD_SCRIPT_VERSION = 1;
 
+/**
+ * Size limits. They are sanity limits, not teaching rules: the teaching rules
+ * (scene count, scene length, sentences per beat) live in board-script-check.ts.
+ * A 150-second scene of short beats needs about 16 beats, and a 30-minute
+ * lesson needs about 16 scenes plus their remediation scenes.
+ */
+export const MAX_SCENES = 48;
+export const MAX_BEATS_PER_SCENE = 24;
+/** Authors are told eight; the rest is room for the ops mending adds (board-script-fix.ts). */
+export const MAX_OPS_PER_BEAT = 16;
+export const MAX_CLAIMS_PER_BEAT = 6;
+/** The longest `say`, mark tags included. The spoken length has its own, shorter limit. */
+export const MAX_SAY_CHARS = 480;
+
 /** Local coordinate box every `draw` shape and diagram template uses (4:3). */
 export const FIGURE_WIDTH = 1000;
 export const FIGURE_HEIGHT = 750;
@@ -364,9 +378,9 @@ export const beatSchema = z
   .object({
     id: idSchema,
     /** One or two sentences of narration. Plain text plus <mark name="m1"/> anchors. */
-    say: z.string().min(1).max(480),
-    ops: z.array(opSchema).max(8),
-    claims: z.array(claimSchema).max(6).optional(),
+    say: z.string().min(1).max(MAX_SAY_CHARS),
+    ops: z.array(opSchema).max(MAX_OPS_PER_BEAT),
+    claims: z.array(claimSchema).max(MAX_CLAIMS_PER_BEAT).optional(),
   })
   .strict();
 export type Beat = z.infer<typeof beatSchema>;
@@ -422,7 +436,7 @@ export const sceneSchema = z
     kind: z.enum(SCENE_KINDS),
     title: z.string().max(80).optional(),
     layout: layoutSchema,
-    beats: z.array(beatSchema).min(1).max(14),
+    beats: z.array(beatSchema).min(1).max(MAX_BEATS_PER_SCENE),
     gate: gateSchema.optional(),
   })
   .strict();
@@ -447,7 +461,7 @@ export const boardScriptSchema = z
     concepts: z.array(z.string().min(1).max(160)).max(16),
     exam_tags: z.array(z.enum(EXAM_TAGS)).max(3),
     lang: z.enum(LESSON_LANGS),
-    scenes: z.array(sceneSchema).min(1).max(24),
+    scenes: z.array(sceneSchema).min(1).max(MAX_SCENES),
   })
   .strict();
 export type BoardScript = z.infer<typeof boardScriptSchema>;
@@ -492,13 +506,34 @@ export function hasForeignMarkup(say: string): boolean {
   return /[<>]/u.test(say.replace(MARK_TAG, ''));
 }
 
+/** A full stop after one of these is part of the word, not the end of a sentence. */
+const ABBREVIATION = /(?:^|[^A-Za-z])(?:e\.g|i\.e|etc|vs|approx|fig|eq|dr|mr|mrs|prof|cf|viz)$/iu;
+
+/**
+ * Where each sentence of a spoken text ends: the index just past its full
+ * stop, question mark or exclamation mark. A decimal point, an abbreviation
+ * ("e.g.", "Fig. 2") and a row of dots ("Wait... what?") do not end a sentence.
+ */
+export function sentenceEnds(text: string): number[] {
+  const ends: number[] = [];
+  for (const match of text.matchAll(/[.!?](?=\s+\S|\s*$)/gu)) {
+    const at = match.index;
+    if (match[0] === '.') {
+      if (text[at - 1] === '.' || text[at + 1] === '.') continue;
+      if (ABBREVIATION.test(text.slice(Math.max(0, at - 8), at)) && at + 1 < text.trimEnd().length) continue;
+    }
+    ends.push(at + 1);
+  }
+  return ends;
+}
+
 /** Sentences in a piece of narration (decimal points and "e.g." do not count). */
 export function countSentences(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
-  const ends = trimmed.match(/[.!?](?=\s+\S|$)/gu);
-  const count = ends ? ends.length : 0;
-  return /[.!?]$/u.test(trimmed) ? Math.max(count, 1) : count + 1;
+  const ends = sentenceEnds(trimmed);
+  // Words after the last full stop are one more sentence.
+  return ends[ends.length - 1] === trimmed.length ? ends.length : ends.length + 1;
 }
 
 /** The scenes that play in order. Remediation scenes are reached only from a concept check. */

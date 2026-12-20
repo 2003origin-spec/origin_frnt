@@ -4,9 +4,11 @@
  * /admin/lessons — the authoring pipeline (allmd/LESSON_EXPLAINER_PLAN.md §7 Phase 3).
  *
  * "Write a lesson" starts a job that plans, writes, checks and voices a new
- * lesson for a syllabus chapter. The finished version arrives in review like
- * an import, with any beats the checks were unsure about already flagged.
- * The table shows every job: where it is, what it has cost, and why it stopped.
+ * lesson for a syllabus chapter, of the length chosen. The finished version
+ * arrives in review like an import, with any beats the checks were unsure
+ * about already flagged. The table shows every job: where it is, when it last
+ * reported, what it has cost, and why it stopped. A long lesson is written in
+ * several parts; the job stays "Running" throughout.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -30,6 +32,22 @@ const STATUS: Record<string, string> = {
   cancelled: 'Cancelled',
 };
 const KIND: Record<string, string> = { generate: 'Write', revoice: 'Voice', variant: 'Hinglish' };
+/** Lesson lengths, as src/server/lessons/jobs.ts LESSON_TARGET_MINUTES. */
+const LENGTHS: Array<{ minutes: number; label: string }> = [
+  { minutes: 8, label: 'About 8 minutes' },
+  { minutes: 12, label: 'About 12 minutes' },
+  { minutes: 20, label: 'About 20 minutes' },
+  { minutes: 30, label: 'About 30 minutes' },
+];
+const DEFAULT_MINUTES = 12;
+/** A running job that has said nothing for this long has probably lost its worker; the cron restarts it. */
+const QUIET_MINUTES = 6;
+
+function minutesSince(iso: string | null, now: number): number | null {
+  if (!iso) return null;
+  const then = Date.parse(iso);
+  return Number.isFinite(then) ? Math.max(0, Math.floor((now - then) / 60_000)) : null;
+}
 const SUBJECT: Record<string, string> = { physics: 'Physics', chemistry: 'Chemistry', mathematics: 'Maths', biology: 'Biology' };
 
 async function readDetail(res: Response): Promise<string> {
@@ -41,6 +59,32 @@ async function readDetail(res: Response): Promise<string> {
   }
 }
 
+/** Where a job is. A long lesson is written in parts, so a job between two parts still reads as running. */
+function JobStatus({ job, now }: { job: AdminJobView; now: number }) {
+  // Queued again after a run: between two parts of a long job, not waiting to start.
+  const between = job.status === 'queued' && job.steps > 0;
+  const live = job.status === 'processing' || between;
+  const quiet = live ? minutesSince(job.updatedAt, now) : null;
+  return (
+    <>
+      <span className={job.status === 'failed' ? 'font-medium text-red-600' : ''}>{between ? STATUS.processing : (STATUS[job.status] ?? job.status)}</span>
+      {live && (
+        <span className="text-muted-foreground block text-xs">
+          {job.stage.replace(/_/gu, ' ')}
+          {job.steps > 1 ? ` · part ${job.steps}` : ''}
+        </span>
+      )}
+      {quiet !== null && quiet >= QUIET_MINUTES && (
+        <span className="block text-xs text-amber-700 dark:text-amber-300">
+          no report for {quiet} min; it restarts by itself from where it stopped
+        </span>
+      )}
+      {job.attempts > 1 && <span className="text-muted-foreground block text-xs">attempt {job.attempts}</span>}
+      {job.errorDetail && <span className="block max-w-sm text-xs text-red-600">{job.errorDetail}</span>}
+    </>
+  );
+}
+
 export function LessonJobsPanel({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [jobs, setJobs] = useState<JobsBody | null>(null);
@@ -49,11 +93,14 @@ export function LessonJobsPanel({ refreshKey, onChanged }: { refreshKey: number;
   const [chapterKey, setChapterKey] = useState('');
   const [title, setTitle] = useState('');
   const [focus, setFocus] = useState('');
+  const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
+  const [now, setNow] = useState(() => Date.now());
 
   const loadJobs = useCallback(async () => {
     const res = await fetch(`${API}/jobs`, { credentials: 'include' });
     if (res.ok) {
       setJobs((await res.json()) as JobsBody);
+      setNow(Date.now());
       setError(null);
     } else setError(await readDetail(res));
   }, []);
@@ -106,7 +153,7 @@ export function LessonJobsPanel({ refreshKey, onChanged }: { refreshKey: number;
   };
 
   const start = async () => {
-    const ok = await post('generate', { syllabusKey: chapterKey, title: title.trim() || undefined, focus: focus.trim() || undefined });
+    const ok = await post('generate', { syllabusKey: chapterKey, title: title.trim() || undefined, focus: focus.trim() || undefined, minutes });
     if (ok) {
       toast.success('The lesson is being written. It will appear in review when it is ready.');
       setTitle('');
@@ -118,14 +165,16 @@ export function LessonJobsPanel({ refreshKey, onChanged }: { refreshKey: number;
     <Section title="Write a lesson">
       <p className="text-muted-foreground mb-2 text-sm">
         Gemini plans and writes the lesson from the chapter&apos;s notes and stored solutions, the checks run, every number is
-        re-computed, and Google voices it. The result comes back here in review with anything doubtful already flagged.
+        re-computed, and it is voiced. The result comes back here in review with anything doubtful already flagged. You can
+        leave this page: the job carries on, in several parts for a long lesson. A 30-minute lesson can take half an hour
+        or more to write and voice.
       </p>
       {jobs && !jobs.workerConfigured && (
         <p role="status" className="mb-2 rounded-md border border-amber-400/60 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
           The lesson worker is not connected (LESSON_WORKER_URL / LESSON_WORKER_TOKEN). Jobs wait in the queue until it is.
         </p>
       )}
-      <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,3fr)_auto]">
+      <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,3fr)_minmax(0,2fr)_auto]">
         <select className={inputClass} value={chapterKey} onChange={(event) => setChapterKey(event.target.value)} aria-label="Chapter">
           <option value="">Choose a chapter…</option>
           {grouped.map(([group, list]) => (
@@ -141,6 +190,13 @@ export function LessonJobsPanel({ refreshKey, onChanged }: { refreshKey: number;
         </select>
         <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="Title (optional)" aria-label="Lesson title" />
         <input className={inputClass} value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={200} placeholder="What it should cover (optional)" aria-label="Lesson focus" />
+        <select className={inputClass} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} aria-label="Lesson length">
+          {LENGTHS.map((length) => (
+            <option key={length.minutes} value={length.minutes}>
+              {length.label}
+            </option>
+          ))}
+        </select>
         <button type="button" className={buttonClass} disabled={busy || !chapterKey} onClick={() => void start()}>
           Write it
         </button>
@@ -160,12 +216,10 @@ export function LessonJobsPanel({ refreshKey, onChanged }: { refreshKey: number;
             <Td>
               {KIND[job.kind] ?? job.kind}
               {job.lang === 'hi-Latn' ? ' · Hinglish' : ''}
+              {job.targetMinutes !== null && <span className="text-muted-foreground block text-xs">about {job.targetMinutes} min</span>}
             </Td>
             <Td>
-              <span className={job.status === 'failed' ? 'font-medium text-red-600' : ''}>{STATUS[job.status] ?? job.status}</span>
-              {job.status === 'processing' && <span className="text-muted-foreground block text-xs">{job.stage.replace(/_/gu, ' ')}</span>}
-              {job.attempts > 1 && <span className="text-muted-foreground block text-xs">attempt {job.attempts}</span>}
-              {job.errorDetail && <span className="block max-w-sm text-xs text-red-600">{job.errorDetail}</span>}
+              <JobStatus job={job} now={now} />
             </Td>
             <Td className="text-xs tabular-nums">
               {(job.cost.inputTokens + job.cost.outputTokens).toLocaleString('en-IN')} tokens

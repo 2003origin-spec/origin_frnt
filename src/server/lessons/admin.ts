@@ -37,6 +37,7 @@ import {
   createVariantJob,
   findJob,
   isPendingScript,
+  LESSON_TARGET_MINUTES,
   jobLimits,
   jobsStartedToday,
   listJobs,
@@ -531,8 +532,14 @@ export async function restoreLesson(
 
 // ─── Phase 3: the authoring pipeline ────────────────────────────────────────
 
-export function jobView(row: JobRow & { lesson_title?: string; version?: number | null }) {
+type JobViewRow = Pick<
+  JobRow,
+  'id' | 'lesson_id' | 'version_id' | 'kind' | 'lang' | 'status' | 'stage' | 'attempts' | 'steps' | 'cost' | 'error_code' | 'error_detail' | 'created_at' | 'updated_at' | 'finished_at'
+> & { lesson_title?: string; version?: number | null; target_minutes?: number | null; input?: Record<string, unknown> };
+
+export function jobView(row: JobViewRow) {
   const cost = (row.cost ?? {}) as { inputTokens?: number; outputTokens?: number; ttsCharacters?: number };
+  const asked = row.target_minutes ?? row.input?.targetMinutes;
   return {
     id: row.id,
     lessonId: row.lesson_id,
@@ -542,12 +549,19 @@ export function jobView(row: JobRow & { lesson_title?: string; version?: number 
     kind: row.kind,
     lang: row.lang,
     status: row.status,
+    /** Where the job is, in the worker's words: "writing 5/14", "voicing 3/16". */
     stage: row.stage,
     attempts: row.attempts,
+    /** Runs the job has had: a long job is written in several parts (jobs.ts). */
+    steps: row.steps ?? 0,
+    /** The length that was asked for, in minutes (generate jobs). */
+    targetMinutes: typeof asked === 'number' ? asked : null,
     errorCode: row.error_code,
     errorDetail: row.error_detail,
     cost: { inputTokens: cost.inputTokens ?? 0, outputTokens: cost.outputTokens ?? 0, ttsCharacters: cost.ttsCharacters ?? 0 },
     createdAt: stamp(row.created_at),
+    /** When the job last reported: a running job that has been quiet for long is stuck. */
+    updatedAt: stamp(row.updated_at),
     finishedAt: stamp(row.finished_at),
   };
 }
@@ -584,13 +598,20 @@ export async function generateLesson(adminId: string, body: Record<string, unkno
   const focus = typeof body.focus === 'string' ? body.focus : undefined;
   if (title !== undefined && title.trim().length > 120) throw new LessonError(400, 'invalid_title', 'A title is at most 120 characters.');
   if (focus !== undefined && focus.trim().length > 200) throw new LessonError(400, 'invalid_focus', 'Describe the focus in at most 200 characters.');
+  let minutes: number | undefined;
+  if (body.minutes !== undefined) {
+    if (!(LESSON_TARGET_MINUTES as readonly unknown[]).includes(body.minutes)) {
+      throw new LessonError(400, 'invalid_minutes', `Choose a length of ${LESSON_TARGET_MINUTES.join(', ')} minutes.`);
+    }
+    minutes = body.minutes as number;
+  }
   let access: LessonAccess | undefined;
   if (body.access !== undefined) {
     if (!(LESSON_ACCESS as readonly unknown[]).includes(body.access)) throw new LessonError(400, 'invalid_access', 'access is free or premium.');
     access = body.access as LessonAccess;
   }
-  const { lesson, job } = await createGenerateJob(adminId, { syllabusKey, title, focus, access });
-  await audit(adminId, 'lesson.job.created', 'lesson', lesson.id, undefined, { jobId: job.id, kind: job.kind, syllabusKey });
+  const { lesson, job } = await createGenerateJob(adminId, { syllabusKey, title, focus, access, minutes });
+  await audit(adminId, 'lesson.job.created', 'lesson', lesson.id, undefined, { jobId: job.id, kind: job.kind, syllabusKey, minutes: minutes ?? null });
   scheduleDispatch(job.id);
   return { lesson: lessonView(lesson), job: jobView(job) };
 }

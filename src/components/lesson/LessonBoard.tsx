@@ -29,6 +29,7 @@ import { Pencil } from 'lucide-react';
 import { splitDigits } from '@/lib/notes/note-digits';
 import { renderBoardMath, wrapSpans } from '@/lib/lesson/board-math';
 import { isFigureOp, type ElementOp, type Layout, type Region } from '@/lib/lesson/board-script';
+import { REGION_FIT_MIN, TITLE_FIT_MIN } from '@/lib/lesson/layout-budget';
 import {
   describeBoard,
   revealProgress,
@@ -197,7 +198,10 @@ function FlowElement({
   }
 }
 
-/** A region shrinks its type a little (to 80% at most) before it lets anything spill. */
+/**
+ * A region shrinks its type a little (to REGION_FIT_MIN at most) before it lets
+ * anything spill. The line limits in layout-budget.ts count on this.
+ */
 function RegionBox({
   className,
   fitKey,
@@ -213,12 +217,40 @@ function RegionBox({
     if (!node) return;
     node.style.setProperty('--fit', '1');
     if (node.scrollHeight > node.clientHeight + 1) {
-      node.style.setProperty('--fit', String(Math.max(0.8, node.clientHeight / node.scrollHeight)));
+      node.style.setProperty(
+        '--fit',
+        String(Math.max(REGION_FIT_MIN, node.clientHeight / node.scrollHeight))
+      );
     }
   }, [fitKey]);
   return (
     <div ref={ref} className={cn(styles.region, className)}>
       {children}
+    </div>
+  );
+}
+
+/**
+ * The title strip. A title too long for one line shrinks (to TITLE_FIT_MIN at
+ * most) and sits on two lines, instead of being cut off above and below.
+ */
+function TitleBox({ fitKey, children }: { fitKey: unknown; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const inner = node?.firstElementChild;
+    if (!node || !(inner instanceof HTMLElement)) return;
+    // The largest size at which the title fits. Smaller type also fits more words on a
+    // line, so the size is stepped down, not worked out from the first measurement. The
+    // strip centres its content, so what spills is measured on the content itself.
+    for (let fit = 1; ; fit = Math.round((fit - 0.05) * 100) / 100) {
+      node.style.setProperty('--fit', String(Math.max(TITLE_FIT_MIN, fit)));
+      if (fit <= TITLE_FIT_MIN || inner.offsetHeight <= node.clientHeight + 1) break;
+    }
+  }, [fitKey]);
+  return (
+    <div ref={ref} className={styles.titleRegion}>
+      <div className={styles.titleFlow}>{children}</div>
     </div>
   );
 }
@@ -456,7 +488,7 @@ export function LessonBoard({
     <div ref={frameRef} className={cn(styles.frame, className)}>
       <PaintContext.Provider value={registry}>
         <div className={cn(styles.board, LAYOUT_CLASS[layout])} aria-hidden="true">
-          <div className={styles.titleRegion}>{flow('title')}</div>
+          <TitleBox fitKey={board}>{flow('title')}</TitleBox>
           <div className={styles.body}>
             <RegionBox className={styles.main} fitKey={board}>
               {flow('main')}

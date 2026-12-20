@@ -10,6 +10,10 @@
  * beat, or flag it (an open flag blocks approval). Approve, then publish:
  * publishing replaces the version students see. Retire takes the lesson out
  * of the catalog at once.
+ * A note, a flag or a renewed sound link never restarts the preview: the same
+ * version loaded again keeps the script the player already holds. The sound
+ * links are short-lived and are renewed while the version is open, so a
+ * 30-minute lesson can be heard to its end.
  * Data: /api/admin/lessons/* (admin role checked there on every call).
  */
 
@@ -46,6 +50,23 @@ type VersionDetail = {
 };
 
 type Refusal = { detail: string; issues?: ScriptIssue[] };
+
+/** How often an open version's sound links are renewed: well inside their life (LESSON_PREVIEW_LINK_SECONDS). */
+const PREVIEW_RENEW_MS = 4 * 60_000;
+
+/**
+ * The same version, loaded again. A stored script never changes, so the player
+ * keeps the script and timings it already has (a new object would send the
+ * preview back to the first scene); the reviews, the status and the sound
+ * links are the new ones.
+ */
+function sameVersionKept(prev: VersionDetail | null, next: VersionDetail): VersionDetail {
+  if (!prev || prev.version.id !== next.version.id) return next;
+  return {
+    ...next,
+    manifest: { ...next.manifest, script: prev.manifest.script, timings: prev.manifest.timings },
+  };
+}
 
 async function readJson<T>(
   res: Response
@@ -126,12 +147,17 @@ export function LessonsConsole({ fontClassName }: { fontClassName?: string }) {
     }
   }, []);
 
-  const loadVersion = useCallback(async (versionId: string) => {
-    const result = await readJson<VersionDetail>(
-      await fetch(`${API}/versions/${versionId}`, { credentials: 'include' })
-    );
-    if (result.ok) setDetail(result.body);
-    else toast.error(result.refusal.detail);
+  const loadVersion = useCallback(async (versionId: string, quiet = false) => {
+    try {
+      const result = await readJson<VersionDetail>(
+        await fetch(`${API}/versions/${versionId}`, { credentials: 'include' })
+      );
+      if (result.ok) setDetail((prev) => sameVersionKept(prev, result.body));
+      else if (!quiet) toast.error(result.refusal.detail);
+    } catch (error) {
+      // A renewal that fails (offline for a moment) is tried again on the next tick.
+      if (!quiet) toast.error(error instanceof Error ? error.message : 'Could not load the version.');
+    }
   }, []);
 
   useEffect(() => {
@@ -141,6 +167,22 @@ export function LessonsConsole({ fontClassName }: { fontClassName?: string }) {
   useEffect(() => {
     if (selected) void loadVersion(selected);
   }, [selected, loadVersion]);
+
+  // Renew the open version's sound links before they run out, and when the tab is looked at again.
+  const voiced = detail !== null && detail.version.id === selected && Object.keys(detail.manifest.audio).length > 0;
+  useEffect(() => {
+    if (!selected || !voiced) return;
+    const renew = () => void loadVersion(selected, true);
+    const timer = setInterval(renew, PREVIEW_RENEW_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') renew();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [selected, voiced, loadVersion]);
 
   const post = useCallback(
     async (path: string, body?: unknown, method = 'POST'): Promise<boolean> => {
@@ -360,7 +402,10 @@ function VersionReview({
   onJobStarted: () => void;
 }) {
   const { version, manifest, reviews, issues } = detail;
-  const timelines = useMemo(() => buildTimelines(manifest.script, manifest.timings), [manifest]);
+  const timelines = useMemo(
+    () => buildTimelines(manifest.script, manifest.timings),
+    [manifest.script, manifest.timings]
+  );
   const [beatId, setBeatId] = useState('');
   const [comment, setComment] = useState('');
   const openFlags = reviews.filter(
@@ -428,7 +473,7 @@ function VersionReview({
             type="button"
             className={ghostButtonClass}
             disabled={busy}
-            title="Make a new version of this script with Google TTS narration"
+            title="Make a new version of this script with fresh narration"
             onClick={() => void onAction(`versions/${version.id}/revoice`).then((ok) => ok && onJobStarted())}
           >
             Voice it

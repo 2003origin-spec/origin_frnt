@@ -56,10 +56,16 @@
   display: flex;
   align-items: center;
   overflow: hidden;
-  font-size: 5.3cqw;
+  /* The safety net: a title too long for one line shrinks to fit two (TitleBox). */
+  font-size: calc(5.3cqw * var(--fit, 1));
   font-weight: 700;
   line-height: 1.2;
   color: var(--accent-ink);
+}
+
+.titleFlow {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .body {
