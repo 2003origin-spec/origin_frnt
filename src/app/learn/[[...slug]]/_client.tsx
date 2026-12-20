@@ -20,10 +20,10 @@ const AskPage = dynamic(() => import('@/components/lesson/AskPage').then((mod) =
   ssr: false,
 });
 
-export function LearnCatalogClient() {
+export function LearnCatalogClient({ askEnabled = false }: { askEnabled?: boolean }) {
   return (
     <main className="bg-background min-h-dvh">
-      <LessonCatalog />
+      <LessonCatalog askEnabled={askEnabled} />
     </main>
   );
 }

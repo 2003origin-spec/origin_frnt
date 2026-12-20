@@ -154,6 +154,9 @@ export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLo
         { label: 'Home', icon: Home, view: 'dashboard' as ViewState },
         { label: 'OGCode', icon: Code, view: 'ogcode' as ViewState },
         ...(aiExplainer ? [{ label: 'AI Explainer', icon: () => <Image src="/iconsax/Ai-Icon.png" alt="AI Explainer" width={20} height={20} className="object-contain" />, view: 'doubt-solver' as ViewState }] : []),
+        // Board lessons (and, from their page, Ask mode) appear here once TEACHER_LAUNCH_LESSONS is on
+        // (allmd/LESSON_EXPLAINER_PLAN.md §16 step 6). Hidden inside the app shell.
+        ...(lessonsShown ? [{ label: 'Lessons', icon: Presentation, view: 'lessons' as ViewState }] : []),
         { label: 'Tests', icon: FileText, view: 'test-list' as ViewState },
         { label: 'Rooms', icon: Crown, view: 'study-rooms' as ViewState },
         { label: 'DPP', icon: Target, view: 'dpp' as ViewState },
@@ -169,6 +172,8 @@ export default function Navbar({ user, currentView, onNavigate, onPrefetch, onLo
         return currentViewValue === item.view ||
             (item.view === 'study-rooms' && currentViewValue.startsWith('study-rooms')) ||
             (item.view === 'ogcode' && currentView === 'ogcode-workspace') ||
+            // The lessons view lives at /learn (and /learn/<lesson>, /learn/ask).
+            (item.view === 'lessons' && (currentViewValue === 'learn' || currentViewValue.startsWith('learn/'))) ||
             (item.view === 'messages' && currentViewValue.startsWith('messages/'));
     };
 

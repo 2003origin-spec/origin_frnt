@@ -7,6 +7,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { groupLessons, lessonCardStatus } from '../../src/components/lesson/LessonCatalog';
 import { ALL_FLAG_KEYS, isFeatureEnabled } from '../../src/lib/feature-flags';
@@ -251,4 +253,28 @@ test('catalog: cards say where the student is, and lessons group by class, subje
       ['Laws of Motion', 1],
     ]
   );
+});
+
+test('the sidebar lists Lessons right after AI Explainer, behind the flag, and lights up on /learn', () => {
+  const source = readFileSync(join(process.cwd(), 'src/components/layout/Navbar.tsx'), 'utf8');
+  const navItems = source.slice(source.indexOf('const navItems'), source.indexOf('const isActive'));
+  const explainer = navItems.indexOf("label: 'AI Explainer'");
+  const lessons = navItems.indexOf("lessonsShown ? [{ label: 'Lessons'");
+  assert.ok(explainer > 0 && lessons > explainer, 'Lessons sits in the sidebar, after AI Explainer');
+  assert.ok(lessons < navItems.indexOf("label: 'Tests'"), 'and before Tests');
+  // lessonsShown is the lessons flag, and never inside the app shell.
+  assert.match(source, /const lessonsShown = Boolean\(lessonsEnabled\) && !inNativeApp;/u);
+  assert.match(source, /item\.view === 'lessons' && \(currentViewValue === 'learn' \|\| currentViewValue\.startsWith\('learn\/'\)\)/u);
+});
+
+test('the Lessons page offers Ask mode only once it is on', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createElement } = await import('react');
+  const { LessonCatalog } = await import('../../src/components/lesson/LessonCatalog');
+  const on = renderToStaticMarkup(createElement(LessonCatalog, { askEnabled: true }));
+  assert.match(on, /href="\/learn\/ask"/u);
+  assert.match(on, /Explain on board/u);
+  const off = renderToStaticMarkup(createElement(LessonCatalog, { askEnabled: false }));
+  assert.doesNotMatch(off, /\/learn\/ask/u);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(LessonCatalog)), /\/learn\/ask/u);
 });
