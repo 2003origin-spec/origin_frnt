@@ -216,7 +216,7 @@ export async function findLesson(idOrSlug: string): Promise<LessonRow | null> {
   return rows[0] ?? null;
 }
 
-/** The published version in `lang`, else the published English one. */
+/** The published version in `lang`, else the published English one, else any published version. */
 export async function findPublishedVersion(
   lessonId: string,
   lang: LessonLang
@@ -224,8 +224,8 @@ export async function findPublishedVersion(
   const db = await lessonsDb();
   const { rows } = await db.query<VersionRow>(
     `SELECT ${VERSION_COLUMNS} FROM lessons.lesson_versions
-      WHERE lesson_id = $1 AND status = 'published' AND lang IN ($2, 'en-IN')
-      ORDER BY (lang = $2) DESC LIMIT 1`,
+      WHERE lesson_id = $1 AND status = 'published'
+      ORDER BY (lang = $2) DESC, (lang = 'en-IN') DESC, version DESC LIMIT 1`,
     [lessonId, lang]
   );
   return rows[0] ?? null;
