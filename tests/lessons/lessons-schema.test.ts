@@ -193,7 +193,7 @@ test('the job table: runtime DDL equals its migration, and both are applied toge
   assert.equal(jobsRuntimeStatements().length, 3);
   assert.deepEqual(jobsRuntimeStatements(), fromFile);
   for (const statement of jobsRuntimeStatements()) assert.match(statement, /IF NOT EXISTS/u);
-  assert.match(runtime, /\[\.\.\.LESSONS_SCHEMA_DDL, \.\.\.LESSONS_JOBS_SCHEMA_DDL\]/u);
+  assert.match(runtime, /\[\.\.\.LESSONS_SCHEMA_DDL, \.\.\.LESSONS_JOBS_SCHEMA_DDL, \.\.\.LESSONS_JOB_STEPS_SCHEMA_DDL\]/u);
   assert.match(runtime, new RegExp(`LESSONS_JOBS_MIGRATION_ID = ['"]${JOBS_ID}['"]`, 'u'));
   assert.match(jobsRollback, /DROP TABLE IF EXISTS lessons\.generation_jobs;/u);
   assert.doesNotMatch(jobsRollback, /CASCADE|DROP SCHEMA/u, 'the job rollback leaves the lessons schema alone');
@@ -206,3 +206,32 @@ test('the core rollback also drops the job table when it exists, children first'
   assert.equal(dropped[0], 'lessons.generation_jobs');
 });
 
+
+// ─── A long job runs in parts: the steps counter ────────────────────────────
+
+const STEPS_ID = '20261221_lessons_job_steps';
+const stepsMigration = readFileSync(join(root, `src/db/migrations/${STEPS_ID}.sql`), 'utf8');
+const stepsRollback = readFileSync(join(root, `src/db/migrations/${STEPS_ID}.rollback.sql`), 'utf8');
+
+test('the steps counter: runtime DDL equals its migration, adds one column, and rolls back alone', () => {
+  const start = runtime.indexOf('LESSONS_JOB_STEPS_SCHEMA_DDL: readonly string[]');
+  const block = runtime.slice(start, runtime.indexOf('\n];', start));
+  const statements = [...block.matchAll(/`([\s\S]*?)`/gu)].map((m) => m[1]);
+  const fromFile = stepsMigration
+    .replace(/^--.*$/gmu, '')
+    .split(/;\s*\n/u)
+    .map((s) => s.trim())
+    .filter((s) => s && !s.includes('app.migrations'));
+  assert.equal(statements.length, 1);
+  assert.deepEqual(statements, fromFile);
+  // Additive and safe to run on every start: one new column, with a default, only if missing.
+  assert.match(statements[0], /^ALTER TABLE lessons\.generation_jobs ADD COLUMN IF NOT EXISTS steps INTEGER NOT NULL DEFAULT 0 /u);
+  assert.match(runtime, new RegExp(`LESSONS_JOB_STEPS_MIGRATION_ID = ['"]${STEPS_ID}['"]`, 'u'));
+  const name = /LESSONS_JOB_STEPS_MIGRATION_NAME =\s*['"]([^'"]+)['"]/u.exec(runtime)?.[1];
+  assert.ok(name);
+  assert.ok(stepsMigration.includes(`VALUES ('${STEPS_ID}', '${name}')`));
+  assert.match(stepsRollback, /ALTER TABLE IF EXISTS lessons\.generation_jobs DROP COLUMN IF EXISTS steps;/u);
+  assert.doesNotMatch(stepsRollback, /DROP TABLE|DROP SCHEMA|CASCADE/u);
+  assert.ok(stepsRollback.includes(`DELETE FROM app.migrations WHERE id = '${STEPS_ID}'`));
+  assert.doesNotMatch(runner, /lessons_job_steps/u, 'not in the prebuild allowlist, like the other lessons migrations');
+});

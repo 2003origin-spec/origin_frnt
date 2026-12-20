@@ -68,7 +68,19 @@ export function bracesBalanced(tex: string): boolean {
   return depth === 0;
 }
 
-export type SpanProblem = 'not_found' | 'ambiguous' | 'unbalanced' | 'overlap';
+export type SpanProblem = 'not_found' | 'ambiguous' | 'unbalanced' | 'overlap' | 'command';
+
+/** True when position `at` falls inside a command name ("\\al|pha"), so cutting there breaks the command. */
+function insideCommand(latex: string, at: number): boolean {
+  if (at <= 0 || at >= latex.length || !/[A-Za-z]/u.test(latex[at])) return false;
+  let start = at;
+  while (start > 0 && /[A-Za-z]/u.test(latex[start - 1])) start -= 1;
+  // Letters straight after a backslash that is not itself escaped ("\\\\" is a line break).
+  if (start === at || latex[start - 1] !== '\\') return false;
+  let slashes = 0;
+  for (let i = start - 1; i >= 0 && latex[i] === '\\'; i -= 1) slashes += 1;
+  return slashes % 2 === 1;
+}
 
 /** Why a span cannot be wrapped in this formula, or null when it can. */
 export function spanProblem(latex: string, span: string): SpanProblem | null {
@@ -76,6 +88,8 @@ export function spanProblem(latex: string, span: string): SpanProblem | null {
   if (hits === 0) return 'not_found';
   if (hits > 1) return 'ambiguous';
   if (!bracesBalanced(span)) return 'unbalanced';
+  const start = latex.indexOf(span);
+  if (insideCommand(latex, start) || insideCommand(latex, start + span.length)) return 'command';
   return null;
 }
 
