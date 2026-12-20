@@ -46,6 +46,7 @@ import {
   findLesson,
   findPublishedVersion,
   getProgress,
+  listPublishedLangs,
   insertEvents,
   lessonsDb,
   listPublishedLessons,
@@ -135,6 +136,10 @@ async function manifest(
   if (limited) return limited;
 
   const signed = signLessonAudio(version, LESSON_AUDIO_LINK_SECONDS);
+  const [progress, availableLangs] = await Promise.all([
+    getProgress(auth.userId, lesson.id),
+    listPublishedLangs(lesson.id),
+  ]);
   const body: LessonManifest = {
     lesson: summaryOf(lesson, version.duration_ms),
     version: {
@@ -143,11 +148,12 @@ async function manifest(
       lang: version.lang,
       durationMs: version.duration_ms,
     },
+    availableLangs,
     script: version.board_script,
     timings: version.timings ?? {},
     audio: signed.audio,
     audioExpiresAt: signed.audioExpiresAt,
-    progress: await getProgress(auth.userId, lesson.id),
+    progress,
   };
   return NextResponse.json(body, { headers: { 'Cache-Control': 'private, no-store' } });
 }

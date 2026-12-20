@@ -83,6 +83,7 @@ export type LessonSummary = {
 export type LessonManifest = {
   lesson: Omit<LessonSummary, 'progress' | 'locked' | 'langs'>;
   version: { id: string; version: number; lang: LessonLang; durationMs: number };
+  availableLangs?: LessonLang[];
   script: BoardScript;
   /** Scene id → real narration timings. A scene without them plays on estimates. */
   timings: Record<string, SceneTiming>;

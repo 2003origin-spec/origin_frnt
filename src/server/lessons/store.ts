@@ -231,6 +231,18 @@ export async function findPublishedVersion(
   return rows[0] ?? null;
 }
 
+/** Languages that currently have a published version for this lesson. */
+export async function listPublishedLangs(lessonId: string): Promise<LessonLang[]> {
+  const db = await lessonsDb();
+  const { rows } = await db.query<{ lang: LessonLang }>(
+    `SELECT DISTINCT lang FROM lessons.lesson_versions
+      WHERE lesson_id = $1 AND status = 'published'
+      ORDER BY lang`,
+    [lessonId]
+  );
+  return rows.map((r) => r.lang);
+}
+
 export async function getProgress(
   userId: string,
   lessonId: string
