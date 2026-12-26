@@ -340,7 +340,7 @@ export async function publishImportQuestionToCbt(input: {
   const job = await getImportJob(workspaceId, input.jobId);
   if (!job) throw cbtError(404, "Import job not found.");
 
-  const questions = await getJobQuestions(workspaceId, input.jobId, { status: "all" });
+  const questions = await getJobQuestions(workspaceId, input.jobId, { status: "all", limit: 500 });
   const iq = questions.find((q) => q.id === input.questionId);
   if (!iq) throw cbtError(404, "Import question not found.");
 
