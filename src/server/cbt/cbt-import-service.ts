@@ -185,7 +185,7 @@ export async function getCbtImportJob(
   if (!teacher.importWorkspaceId) return null;
   const job = await getJobWithProgress(teacher.importWorkspaceId, jobId);
   if (!job) return null;
-  const questions = await getJobQuestions(teacher.importWorkspaceId, jobId, { status: "all" });
+  const questions = await getJobQuestions(teacher.importWorkspaceId, jobId, { status: "all", limit: 500 });
   return { job, questions };
 }
 

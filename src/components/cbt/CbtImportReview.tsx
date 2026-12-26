@@ -37,6 +37,7 @@ export function CbtImportReview({
   const [shuffleQuestions, setShuffleQuestions] = useState(false);
   // Read once: tells a just-queued import apart from one waiting on the worker.
   const [renderedAtMs] = useState(() => Date.now());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   function act(question: ImportJobQuestion, action: "accept" | "reject") {
     setError(null);
@@ -108,6 +109,64 @@ export function CbtImportReview({
   }
 
   const pendingReview = questions.filter((q) => q.status === "draft" || q.status === "review_required");
+  const pendingIdSet = new Set(pendingReview.map((q) => q.id));
+  const selectedPendingIds = Array.from(selectedIds).filter((id) => pendingIdSet.has(id));
+  const allPendingSelected = pendingReview.length > 0 && selectedPendingIds.length === pendingReview.length;
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds(allPendingSelected ? new Set() : new Set(pendingReview.map((q) => q.id)));
+  }
+
+  function acceptBatch(targets: string[]) {
+    if (targets.length === 0) return;
+    setError(null);
+    setNote(null);
+    startTransition(async () => {
+      let approved = 0;
+      let failed = 0;
+      const succeededIds = new Set<string>();
+      for (let i = 0; i < targets.length; i += 5) {
+        const chunk = targets.slice(i, i + 5);
+        const results = await Promise.all(
+          chunk.map(async (id) => {
+            const res = await mutateJson(`/api/cbt/import-jobs/${job.id}/questions/${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ action: "accept" }),
+            });
+            return { id, ok: res.ok };
+          }),
+        );
+        for (const r of results) {
+          if (r.ok) {
+            approved += 1;
+            succeededIds.add(r.id);
+          } else {
+            failed += 1;
+          }
+        }
+      }
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of succeededIds) next.delete(id);
+        return next;
+      });
+      if (failed > 0) {
+        setError(`Approved ${approved} question(s), but ${failed} failed.`);
+      } else {
+        setNote(`Approved ${approved} question${approved === 1 ? "" : "s"}.`);
+      }
+      router.refresh();
+    });
+  }
   const done = questions.filter((q) => q.status === "published" || q.status === "accepted" || q.status === "rejected");
   // `accepted` = staged by the AI (or a manual accept) but NOT yet in the bank —
   // only `published` rows are in cbt.questions. These are the ones commitAll pushes.
@@ -194,10 +253,57 @@ export function CbtImportReview({
         </p>
       ) : null}
 
+      {pendingReview.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2">
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-primary"
+              checked={allPendingSelected}
+              onChange={toggleSelectAll}
+              disabled={pending}
+            />
+            Select all ({pendingReview.length})
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedPendingIds.length > 0 ? (
+              <Button size="sm" variant="ghost" disabled={pending} onClick={() => setSelectedIds(new Set())}>
+                Clear
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              className="neu-raised border-0 shadow-none transition-transform hover:-translate-y-0.5"
+              disabled={pending || selectedPendingIds.length === 0}
+              onClick={() => acceptBatch([...selectedPendingIds])}
+            >
+              {pending ? "Approving…" : `Approve selected (${selectedPendingIds.length})`}
+            </Button>
+            <Button
+              size="sm"
+              className="shadow-lg shadow-primary/20 transition-transform hover:-translate-y-0.5"
+              disabled={pending}
+              onClick={() => acceptBatch(pendingReview.map((q) => q.id))}
+            >
+              {pending ? "Approving…" : `Accept all (${pendingReview.length})`}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       <ul className="space-y-3">
         {pendingReview.map((q) => (
           <li key={q.id} className="neu-raised p-4">
             <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                aria-label="Select question"
+                className="h-4 w-4 cursor-pointer accent-primary"
+                checked={selectedIds.has(q.id)}
+                onChange={() => toggleSelect(q.id)}
+                disabled={pending}
+              />
               <span className="rounded bg-muted px-2 py-0.5">{q.questionType ?? "?"}</span>
               {q.subject ? <span>{q.subject}</span> : null}
               {q.confidenceScore != null ? <span>conf {Math.round(q.confidenceScore * 100)}%</span> : null}
